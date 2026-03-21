@@ -1,15 +1,15 @@
-from venus_atm_1d.config import SpectralBandConfig, VenusRunConfig
-from venus_atm_1d.venus_reference import build_reference_profile
+from spectra.config import SpectralBandConfig, RunConfig
+from spectra.atmosphere import build_reference_atmosphere
 
 
 def test_reference_profile_pressure_decreases_with_altitude(tmp_path) -> None:
-    config = VenusRunConfig(
+    config = RunConfig(
         output_path=tmp_path / "out.nc",
         hitran_cache_dir=tmp_path / "hitran",
         nlevel=11,
         top_altitude_m=10_000.0,
     )
-    profile = build_reference_profile(config)
+    profile = build_reference_atmosphere(config)
 
     assert profile.nlevel == 11
     assert profile.nlayer == 10

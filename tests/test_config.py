@@ -1,4 +1,4 @@
-from venus_atm_1d.config import VenusRunConfig, resolve_hitran_species
+from spectra.config import RunConfig, resolve_hitran_species
 
 
 def test_resolve_hitran_species_is_case_insensitive() -> None:
@@ -9,7 +9,7 @@ def test_resolve_hitran_species_is_case_insensitive() -> None:
 
 
 def test_config_derives_species_dependent_names(tmp_path) -> None:
-    config = VenusRunConfig(
+    config = RunConfig(
         output_path=tmp_path / "out.nc",
         hitran_cache_dir=tmp_path / "hitran",
         species_name="co2",

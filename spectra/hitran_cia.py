@@ -10,7 +10,8 @@ from urllib.request import Request, urlopen
 
 import numpy as np
 
-from .config import VenusRunConfig
+from .atmosphere import K_BOLTZMANN
+from .config import RunConfig
 
 
 class _HrefCollector(HTMLParser):
@@ -102,7 +103,7 @@ class CiaDataset:
 
 
 def _download_text(url: str) -> str:
-    req = Request(url, headers={"User-Agent": "venus_atm_1d/0.1"})
+    req = Request(url, headers={"User-Agent": "spectra/0.1"})
     with urlopen(req) as response:
         return response.read().decode("utf-8")
 
@@ -119,17 +120,34 @@ def find_cia_download_url(index_url: str, filename: str) -> str:
     return urljoin(index_url, filename)
 
 
-def download_cia_file(config: VenusRunConfig) -> Path:
-    """Download the configured CIA file into the local cache."""
-    config.ensure_directories()
-    target = config.hitran_cache_dir / config.cia_filename
-    if target.exists() and not config.refresh_hitran:
+def download_cia_file_by_name(
+    *,
+    cache_dir: Path,
+    filename: str,
+    index_url: str = "https://hitran.org/cia/",
+    refresh: bool = False,
+) -> Path:
+    """Download a named CIA file into the requested local cache directory."""
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    target = cache_dir / filename
+    if target.exists() and not refresh:
         return target
-    url = find_cia_download_url(config.cia_index_url, config.cia_filename)
-    req = Request(url, headers={"User-Agent": "venus_atm_1d/0.1"})
+    url = find_cia_download_url(index_url, filename)
+    req = Request(url, headers={"User-Agent": "spectra/0.1"})
     with urlopen(req) as response, open(target, "wb") as handle:
         handle.write(response.read())
     return target
+
+
+def download_cia_file(config: RunConfig) -> Path:
+    """Download the configured CIA file into the local cache."""
+    config.ensure_directories()
+    return download_cia_file_by_name(
+        cache_dir=config.hitran_cache_dir,
+        filename=config.cia_filename,
+        index_url=config.cia_index_url,
+        refresh=config.refresh_hitran,
+    )
 
 
 def parse_cia_file(path: Path, pair: str) -> CiaDataset:
@@ -196,3 +214,159 @@ def parse_cia_file(path: Path, pair: str) -> CiaDataset:
         raise ValueError(f"No CIA data found for pair {pair!r} in {path}.")
     blocks.sort(key=lambda block: block.temperature_k)
     return CiaDataset(pair=pair, blocks=tuple(blocks), source_path=path)
+
+
+def load_cia_dataset(
+    *,
+    cache_dir: Path,
+    filename: str,
+    pair: str,
+    index_url: str = "https://hitran.org/cia/",
+    refresh: bool = False,
+) -> CiaDataset:
+    """Download and parse a CIA dataset identified by filename and pair."""
+    path = download_cia_file_by_name(
+        cache_dir=cache_dir,
+        filename=filename,
+        index_url=index_url,
+        refresh=refresh,
+    )
+    return parse_cia_file(path, pair)
+
+
+def plot_cia_cross_section(
+    dataset: CiaDataset,
+    *,
+    temperature_k: float,
+    wavenumber_grid_cm1: np.ndarray,
+    figure_path: Path,
+) -> np.ndarray:
+    """Plot a CIA binary absorption coefficient spectrum in cm^5 molecule^-2."""
+    import matplotlib.pyplot as plt
+
+    wavenumber_grid_cm1 = np.asarray(wavenumber_grid_cm1, dtype=np.float64)
+    binary_xsec = dataset.interpolate_to_grid(temperature_k, wavenumber_grid_cm1)
+    positive = binary_xsec[binary_xsec > 0.0]
+    if positive.size == 0:
+        raise ValueError("No positive CIA coefficients were found on the requested grid.")
+
+    figure_path.parent.mkdir(parents=True, exist_ok=True)
+    fig, ax = plt.subplots(figsize=(11, 6))
+    ax.plot(wavenumber_grid_cm1, binary_xsec, color="tab:blue", linewidth=1.25)
+    ax.set_yscale("log")
+    ax.set_xlabel("Wavenumber [cm$^{-1}$]")
+    ax.set_ylabel("Binary absorption coefficient [cm$^5$ / molecule$^2$]")
+    ax.set_title(f"{dataset.pair} CIA at {temperature_k:.1f} K")
+    ax.grid(True, which="both", alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(figure_path, dpi=150)
+    plt.close(fig)
+    return binary_xsec
+
+
+def compute_cia_attenuation_m1(
+    dataset: CiaDataset,
+    *,
+    temperature_k: float,
+    pressure_pa: float,
+    wavenumber_grid_cm1: np.ndarray,
+) -> np.ndarray:
+    """Convert a CIA binary coefficient into attenuation coefficient in 1/m."""
+    wavenumber_grid_cm1 = np.asarray(wavenumber_grid_cm1, dtype=np.float64)
+    binary_xsec = dataset.interpolate_to_grid(temperature_k, wavenumber_grid_cm1)
+    number_density_cm3 = float(pressure_pa / (K_BOLTZMANN * temperature_k) / 1.0e6)
+    return np.asarray(binary_xsec * number_density_cm3**2 * 100.0, dtype=np.float64)
+
+
+def plot_cia_attenuation_coefficient(
+    dataset: CiaDataset,
+    *,
+    temperature_k: float,
+    pressure_pa: float,
+    wavenumber_grid_cm1: np.ndarray,
+    figure_path: Path,
+) -> np.ndarray:
+    """Plot a CIA attenuation coefficient spectrum in 1/m."""
+    import matplotlib.pyplot as plt
+
+    wavenumber_grid_cm1 = np.asarray(wavenumber_grid_cm1, dtype=np.float64)
+    attenuation_m1 = compute_cia_attenuation_m1(
+        dataset,
+        temperature_k=temperature_k,
+        pressure_pa=pressure_pa,
+        wavenumber_grid_cm1=wavenumber_grid_cm1,
+    )
+    positive = attenuation_m1[attenuation_m1 > 0.0]
+    if positive.size == 0:
+        raise ValueError("No positive CIA attenuation coefficients were found on the requested grid.")
+
+    figure_path.parent.mkdir(parents=True, exist_ok=True)
+    fig, ax = plt.subplots(figsize=(11, 6))
+    ax.plot(wavenumber_grid_cm1, attenuation_m1, color="tab:orange", linewidth=1.25)
+    ax.set_yscale("log")
+    ax.set_xlabel("Wavenumber [cm$^{-1}$]")
+    ax.set_ylabel("Attenuation coefficient [1/m]")
+    ax.set_title(f"{dataset.pair} CIA attenuation at {temperature_k:.1f} K and {pressure_pa / 1.0e5:.3f} bar")
+    ax.grid(True, which="both", alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(figure_path, dpi=150)
+    plt.close(fig)
+    return attenuation_m1
+
+
+def compute_cia_transmission(
+    dataset: CiaDataset,
+    *,
+    temperature_k: float,
+    pressure_pa: float,
+    path_length_m: float,
+    wavenumber_grid_cm1: np.ndarray,
+) -> np.ndarray:
+    """Convert CIA attenuation into Beer-Lambert transmission over a fixed path length."""
+    if path_length_m <= 0.0:
+        raise ValueError("path_length_m must be positive")
+    attenuation_m1 = compute_cia_attenuation_m1(
+        dataset,
+        temperature_k=temperature_k,
+        pressure_pa=pressure_pa,
+        wavenumber_grid_cm1=wavenumber_grid_cm1,
+    )
+    return np.exp(-attenuation_m1 * float(path_length_m))
+
+
+def plot_cia_transmission(
+    dataset: CiaDataset,
+    *,
+    temperature_k: float,
+    pressure_pa: float,
+    path_length_m: float,
+    wavenumber_grid_cm1: np.ndarray,
+    figure_path: Path,
+) -> np.ndarray:
+    """Plot CIA transmission over a fixed path length."""
+    import matplotlib.pyplot as plt
+
+    wavenumber_grid_cm1 = np.asarray(wavenumber_grid_cm1, dtype=np.float64)
+    transmission = compute_cia_transmission(
+        dataset,
+        temperature_k=temperature_k,
+        pressure_pa=pressure_pa,
+        path_length_m=path_length_m,
+        wavenumber_grid_cm1=wavenumber_grid_cm1,
+    )
+
+    figure_path.parent.mkdir(parents=True, exist_ok=True)
+    fig, ax = plt.subplots(figsize=(11, 6))
+    ax.plot(wavenumber_grid_cm1, transmission, color="tab:green", linewidth=1.25)
+    ax.set_xlabel("Wavenumber [cm$^{-1}$]")
+    ax.set_ylabel("Transmission")
+    ax.set_ylim(0.0, 1.01)
+    ax.set_title(
+        f"{dataset.pair} CIA transmission at {temperature_k:.1f} K, "
+        f"{pressure_pa / 1.0e5:.3f} bar, L={path_length_m / 1000.0:.3f} km"
+    )
+    ax.grid(True, which="both", alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(figure_path, dpi=150)
+    plt.close(fig)
+    return transmission

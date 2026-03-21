@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import tempfile
 
-os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "venus_atm_1d_matplotlib"))
+os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "spectra_matplotlib"))
 import matplotlib
 
 matplotlib.use("Agg")
@@ -15,11 +15,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 import xarray as xr
 
-from .config import SpectralBandConfig, VenusRunConfig
+from .config import RunConfig, SpectralBandConfig
 from .hitran_cia import CiaDataset, download_cia_file, parse_cia_file
 from .hitran_lines import HapiLineProvider, download_hitran_lines
 from .mt_ckd_h2o import compute_mt_ckd_h2o_continuum_cross_section
-from .venus_reference import K_BOLTZMANN
+from .atmosphere import K_BOLTZMANN
 
 
 @dataclass(frozen=True)
@@ -103,7 +103,7 @@ def compute_absorption_spectrum_from_sources(
 
 
 def compute_absorption_spectrum(
-    config: VenusRunConfig,
+    config: RunConfig,
     band: SpectralBandConfig,
     temperature_k: float,
     pressure_pa: float,
@@ -170,15 +170,15 @@ def write_spectrum_dataset(spectrum: AbsorptionSpectrum, output_path: Path) -> N
 
 
 def plot_absorption_spectrum(spectrum: AbsorptionSpectrum, figure_path: Path) -> None:
-    """Plot line, CIA/continuum, and total attenuation coefficients."""
+    """Plot line, CIA/continuum, and total absorption cross sections."""
     figure_path.parent.mkdir(parents=True, exist_ok=True)
     fig, ax = plt.subplots(figsize=(10, 6))
-    ax.plot(spectrum.wavenumber_cm1, spectrum.attenuation_line_m1, label="Line")
-    ax.plot(spectrum.wavenumber_cm1, spectrum.attenuation_cia_m1, label="CIA / Continuum")
-    ax.plot(spectrum.wavenumber_cm1, spectrum.attenuation_total_m1, label="Total", linewidth=2.0)
+    ax.plot(spectrum.wavenumber_cm1, spectrum.sigma_line_cm2_molecule, label="Line")
+    ax.plot(spectrum.wavenumber_cm1, spectrum.sigma_cia_cm2_molecule, label="CIA / Continuum")
+    ax.plot(spectrum.wavenumber_cm1, spectrum.sigma_total_cm2_molecule, label="Total", linewidth=2.0)
     ax.set_yscale("log")
     ax.set_xlabel("Wavenumber [cm$^{-1}$]")
-    ax.set_ylabel("Attenuation coefficient [m$^{-1}$]")
+    ax.set_ylabel("Absorption cross section [cm$^2$ / molecule]")
     ax.set_title(
         f"{spectrum.species_name} absorption at T={spectrum.temperature_k:.1f} K, "
         f"p={spectrum.pressure_pa / 1.0e5:.3f} bar"

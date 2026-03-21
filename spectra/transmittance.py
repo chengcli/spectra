@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import xarray as xr
 
-from .config import SpectralBandConfig, VenusRunConfig
+from .config import RunConfig, SpectralBandConfig
 from .spectrum import AbsorptionSpectrum, compute_absorption_spectrum
 
 
@@ -49,7 +49,7 @@ def compute_transmittance_spectrum(
 
 def compute_transmittance_from_config(
     *,
-    config: VenusRunConfig,
+    config: RunConfig,
     band: SpectralBandConfig,
     temperature_k: float,
     pressure_pa: float,

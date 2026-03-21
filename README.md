@@ -1,6 +1,6 @@
-# venus_atm_1d
+# spectra
 
-`venus_atm_1d` is a fixed-profile 1D Venus radiative-transfer workflow. It builds a reference Venus atmosphere, downloads CO2 spectroscopy from HITRAN, adds CO2-CO2 CIA, computes spectral opacity on a regular wavenumber grid, runs `pydisort` for SW and LW fluxes, and writes NetCDF output.
+`spectra` is a fixed-profile 1D spectroscopy and radiative-transfer workflow. It builds a reference reference atmosphere, downloads CO2 spectroscopy from HITRAN, adds CO2-CO2 CIA, computes spectral opacity on a regular wavenumber grid, runs `pydisort` for SW and LW fluxes, and writes NetCDF output.
 
 This is a diagnostic radiative-transfer tool. It does not yet iterate temperature to radiative equilibrium.
 
@@ -24,10 +24,10 @@ PYTHONPATH=src python -m pytest
 
 ## Project Layout
 
-- [src/venus_atm_1d](/Users/fstlab/Model/scix/workspace/venus_atm_1d/src/venus_atm_1d): package source
-- [hitran](/Users/fstlab/Model/scix/workspace/venus_atm_1d/hitran): cached HITRAN line and CIA files
-- [output](/Users/fstlab/Model/scix/workspace/venus_atm_1d/output): NetCDF outputs, progress files, and cached line-opacity files
-- [tests](/Users/fstlab/Model/scix/workspace/venus_atm_1d/tests): automated tests
+- [src/spectra](/Users/fstlab/Model/scix/workspace/spectra/src/spectra): package source
+- [hitran](/Users/fstlab/Model/scix/workspace/spectra/hitran): cached HITRAN line and CIA files
+- [output](/Users/fstlab/Model/scix/workspace/spectra/output): NetCDF outputs, progress files, and cached line-opacity files
+- [tests](/Users/fstlab/Model/scix/workspace/spectra/tests): automated tests
 
 ## Python API
 
@@ -36,8 +36,8 @@ The package exports these main entrypoints:
 ```python
 from pathlib import Path
 
-from venus_atm_1d import SpectralBandConfig, VenusRunConfig
-from venus_atm_1d import build_reference_profile, compute_absorption_spectrum, run_reference_case
+from spectra import SpectralBandConfig, RunConfig
+from spectra import build_reference_atmosphere, compute_absorption_spectrum, run_reference_case
 ```
 
 ### Build the reference atmosphere
@@ -45,13 +45,13 @@ from venus_atm_1d import build_reference_profile, compute_absorption_spectrum, r
 ```python
 from pathlib import Path
 
-from venus_atm_1d import VenusRunConfig, build_reference_profile
+from spectra import RunConfig, build_reference_atmosphere
 
-config = VenusRunConfig(
-    output_path=Path("output/venus_reference.nc"),
+config = RunConfig(
+    output_path=Path("output/reference_column.nc"),
     hitran_cache_dir=Path("hitran"),
 )
-profile = build_reference_profile(config)
+profile = build_reference_atmosphere(config)
 
 print(profile.temperature_level_k.shape)
 print(profile.pressure_level_pa.shape)
@@ -60,7 +60,7 @@ print(profile.pressure_level_pa.shape)
 ### Run the full reference-column workflow
 
 `run_reference_case(...)` performs the full workflow:
-- build the Venus reference profile
+- build the reference profile
 - download or reuse HITRAN CO2 line data
 - download or reuse HITRAN CO2-CO2 CIA data
 - compute SW and LW opacity
@@ -71,10 +71,10 @@ print(profile.pressure_level_pa.shape)
 ```python
 from pathlib import Path
 
-from venus_atm_1d import SpectralBandConfig, VenusRunConfig, run_reference_case
+from spectra import SpectralBandConfig, RunConfig, run_reference_case
 
-config = VenusRunConfig(
-    output_path=Path("output/venus_reference.nc"),
+config = RunConfig(
+    output_path=Path("output/reference_column.nc"),
     hitran_cache_dir=Path("hitran"),
     sw_band=SpectralBandConfig("sw", 2000.0, 50000.0, 1.0),
     lw_band=SpectralBandConfig("lw", 20.0, 2500.0, 1.0),
@@ -99,10 +99,10 @@ Important defaults:
 ```python
 from pathlib import Path
 
-from venus_atm_1d import SpectralBandConfig, VenusRunConfig, compute_absorption_spectrum
+from spectra import SpectralBandConfig, RunConfig, compute_absorption_spectrum
 
 band = SpectralBandConfig("single_state", 20.0, 2500.0, 1.0)
-config = VenusRunConfig(
+config = RunConfig(
     output_path=Path("output/co2_absorption_300K_1bar.nc"),
     hitran_cache_dir=Path("hitran"),
     sw_band=band,
@@ -135,23 +135,23 @@ The returned `AbsorptionSpectrum` contains:
 
 ## CLI Usage
 
-The package provides a CLI through `python -m venus_atm_1d.cli`.
+The package provides a CLI through `python -m spectra.cli`.
 
 ### Full RT run
 
 ```bash
-PYTHONPATH=src python -m venus_atm_1d.cli run
+PYTHONPATH=src python -m spectra.cli run
 ```
 
 Default paths:
-- output NetCDF: `output/venus_reference.nc`
-- progress JSON: `output/venus_reference.progress.json`
+- output NetCDF: `output/reference_column.nc`
+- progress JSON: `output/reference_column.progress.json`
 - HITRAN cache: `hitran/`
 
 Example with a small spectral smoke test:
 
 ```bash
-PYTHONPATH=src python -m venus_atm_1d.cli run \
+PYTHONPATH=src python -m spectra.cli run \
   --output output/smoke.nc \
   --sw-min 2000 \
   --sw-max 2002 \
@@ -165,8 +165,8 @@ PYTHONPATH=src python -m venus_atm_1d.cli run \
 ### Check run progress
 
 ```bash
-PYTHONPATH=src python -m venus_atm_1d.cli status \
-  --progress output/venus_reference.progress.json
+PYTHONPATH=src python -m spectra.cli status \
+  --progress output/reference_column.progress.json
 ```
 
 ### Compute and plot a single-state absorption spectrum
@@ -174,7 +174,7 @@ PYTHONPATH=src python -m venus_atm_1d.cli status \
 This computes CO2 line absorption, CO2-CO2 CIA, and total absorption, then writes both NetCDF and PNG output.
 
 ```bash
-PYTHONPATH=src python -m venus_atm_1d.cli spectrum \
+PYTHONPATH=src python -m spectra.cli spectrum \
   --temperature-k 300 \
   --pressure-bar 1 \
   --wn-min 20 \
@@ -207,13 +207,13 @@ The single-state spectrum NetCDF contains:
 
 ## Caching Behavior
 
-- HITRAN line tables and CIA files are cached under [hitran](/Users/fstlab/Model/scix/workspace/venus_atm_1d/hitran)
-- computed line-opacity caches are written under [output](/Users/fstlab/Model/scix/workspace/venus_atm_1d/output)
+- HITRAN line tables and CIA files are cached under [hitran](/Users/fstlab/Model/scix/workspace/spectra/hitran)
+- computed line-opacity caches are written under [output](/Users/fstlab/Model/scix/workspace/spectra/output)
 - line-opacity cache filenames are keyed by band grid and layer `T/P` state
 - rerunning the same case reuses cached line opacity instead of recomputing it
 
 ## Example Generated Files
 
 The repository currently includes a live-generated single-state example:
-- [output/co2_absorption_300K_1bar.nc](/Users/fstlab/Model/scix/workspace/venus_atm_1d/output/co2_absorption_300K_1bar.nc)
-- [output/co2_absorption_300K_1bar.png](/Users/fstlab/Model/scix/workspace/venus_atm_1d/output/co2_absorption_300K_1bar.png)
+- [output/co2_absorption_300K_1bar.nc](/Users/fstlab/Model/scix/workspace/spectra/output/co2_absorption_300K_1bar.nc)
+- [output/co2_absorption_300K_1bar.png](/Users/fstlab/Model/scix/workspace/spectra/output/co2_absorption_300K_1bar.png)

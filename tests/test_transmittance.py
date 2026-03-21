@@ -3,8 +3,8 @@ from pathlib import Path
 import numpy as np
 import xarray as xr
 
-from venus_atm_1d.spectrum import AbsorptionSpectrum
-from venus_atm_1d.transmittance import (
+from spectra.spectrum import AbsorptionSpectrum
+from spectra.transmittance import (
     compute_transmittance_spectrum,
     plot_transmittance_spectrum,
     transmittance_to_dataset,

@@ -3,8 +3,8 @@ from pathlib import Path
 import numpy as np
 import xarray as xr
 
-from venus_atm_1d.hitran_cia import CiaBlock, CiaDataset
-from venus_atm_1d.spectrum import (
+from spectra.hitran_cia import CiaBlock, CiaDataset
+from spectra.spectrum import (
     compute_absorption_spectrum_from_sources,
     plot_absorption_spectrum,
     spectrum_to_dataset,

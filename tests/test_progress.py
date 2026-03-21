@@ -1,6 +1,6 @@
 import json
 
-from venus_atm_1d.progress import ProgressTracker
+from spectra.progress import ProgressTracker
 
 
 def test_progress_tracker_writes_json(tmp_path) -> None:

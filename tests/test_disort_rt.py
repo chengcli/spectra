@@ -1,9 +1,9 @@
 import numpy as np
 
-from venus_atm_1d.config import SpectralBandConfig, VenusRunConfig
-from venus_atm_1d.disort_rt import run_lw_fluxes, run_sw_fluxes
-from venus_atm_1d.opacity import SpectralOpacity
-from venus_atm_1d.venus_reference import build_reference_profile
+from spectra.config import SpectralBandConfig, RunConfig
+from spectra.disort_rt import run_lw_fluxes, run_sw_fluxes
+from spectra.opacity import SpectralOpacity
+from spectra.atmosphere import build_reference_atmosphere
 
 
 def _mock_opacity(grid):
@@ -19,7 +19,7 @@ def _mock_opacity(grid):
 
 
 def test_disort_returns_expected_shapes(tmp_path) -> None:
-    config = VenusRunConfig(
+    config = RunConfig(
         output_path=tmp_path / "out.nc",
         hitran_cache_dir=tmp_path / "cache",
         nlevel=4,
@@ -27,7 +27,7 @@ def test_disort_returns_expected_shapes(tmp_path) -> None:
         sw_band=SpectralBandConfig("sw", 2000.0, 2002.0, 1.0),
         lw_band=SpectralBandConfig("lw", 20.0, 22.0, 1.0),
     )
-    profile = build_reference_profile(config)
+    profile = build_reference_atmosphere(config)
 
     sw = _mock_opacity(config.sw_band.grid())
     lw = _mock_opacity(config.lw_band.grid())

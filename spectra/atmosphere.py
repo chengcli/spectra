@@ -1,4 +1,4 @@
-"""Reference Venus atmosphere construction."""
+"""Reference atmosphere construction utilities."""
 
 from __future__ import annotations
 
@@ -6,12 +6,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .config import VenusRunConfig
+from .config import RunConfig
 
 
 R_GAS = 8.31446261815324
 K_BOLTZMANN = 1.380649e-23
-VENUS_GRAVITY = 8.87
+REFERENCE_GRAVITY_M_S2 = 8.87
 CO2_MOLAR_MASS_KG_MOL = 44.01e-3
 LOSCHMIDT_CM3 = 2.686780111e19
 
@@ -39,8 +39,8 @@ class AtmosphereProfile:
         return int(self.altitude_layer_m.size)
 
 
-def venus_temperature_profile(altitude_m: np.ndarray, surface_temperature_k: float) -> np.ndarray:
-    """Piecewise Venus temperature profile representative of the deep atmosphere."""
+def reference_temperature_profile(altitude_m: np.ndarray, surface_temperature_k: float) -> np.ndarray:
+    """Piecewise temperature profile used by the default reference atmosphere."""
     z_km = altitude_m / 1000.0
     temp = np.empty_like(z_km, dtype=np.float64)
 
@@ -64,7 +64,7 @@ def hydrostatic_pressure_profile(
     """Integrate hydrostatic balance upward on the level grid."""
     pressure = np.empty_like(temperature_level_k, dtype=np.float64)
     pressure[0] = surface_pressure_pa
-    scale = VENUS_GRAVITY * CO2_MOLAR_MASS_KG_MOL / R_GAS
+    scale = REFERENCE_GRAVITY_M_S2 * CO2_MOLAR_MASS_KG_MOL / R_GAS
     for idx in range(1, altitude_level_m.size):
         dz = altitude_level_m[idx] - altitude_level_m[idx - 1]
         tbar = 0.5 * (temperature_level_k[idx] + temperature_level_k[idx - 1])
@@ -72,8 +72,8 @@ def hydrostatic_pressure_profile(
     return pressure
 
 
-def build_reference_profile(config: VenusRunConfig) -> AtmosphereProfile:
-    """Build the default 1D Venus reference atmosphere."""
+def build_reference_atmosphere(config: RunConfig) -> AtmosphereProfile:
+    """Build the default 1D reference atmosphere."""
     if config.nlevel < 2:
         raise ValueError("nlevel must be at least 2")
 
@@ -81,7 +81,7 @@ def build_reference_profile(config: VenusRunConfig) -> AtmosphereProfile:
     altitude_layer_m = 0.5 * (altitude_level_m[:-1] + altitude_level_m[1:])
     thickness_layer_m = np.diff(altitude_level_m)
 
-    temperature_level_k = venus_temperature_profile(altitude_level_m, config.surface_temperature_k)
+    temperature_level_k = reference_temperature_profile(altitude_level_m, config.surface_temperature_k)
     pressure_level_pa = hydrostatic_pressure_profile(
         altitude_level_m=altitude_level_m,
         temperature_level_k=temperature_level_k,
