@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
 import numpy as np
 
-from .config import RunConfig, SpectralBandConfig
+from .config import RunConfig, SpectralBandConfig, resolve_hitran_cia_pair
 from .hitran_cia import load_cia_dataset
 from .hitran_lines import HapiLineProvider, download_hitran_lines, load_hitran_line_list, plot_hitran_line_positions
 from .spectrum import compute_absorption_spectrum, compute_absorption_spectrum_from_sources, plot_absorption_spectrum, plot_attenuation_spectrum
@@ -80,6 +80,9 @@ def _resolve_self_component_filename(args: argparse.Namespace, config: RunConfig
     explicit = getattr(args, "cia_filename", None)
     if explicit:
         return str(explicit)
+    explicit_pair = getattr(args, "cia_pair", None)
+    if explicit_pair:
+        return resolve_hitran_cia_pair(explicit_pair).filename
     return config.hitran_species.cia_filename
 
 

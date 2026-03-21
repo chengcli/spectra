@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .config import resolve_hitran_cia_pair
 from .hitran_cia import (
     load_cia_dataset,
     plot_cia_attenuation_coefficient,
@@ -17,7 +18,7 @@ from .hitran_cia import (
 
 def _add_common_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--hitran-dir", type=Path, default=Path("hitran"))
-    parser.add_argument("--filename", default="H2-H2_2011.cia")
+    parser.add_argument("--filename", default=None)
     parser.add_argument("--pair", default="H2-H2")
     parser.add_argument("--temperature-k", type=float, default=300.0)
     parser.add_argument("--wn-min", type=float, default=20.0)
@@ -35,10 +36,16 @@ def _validate_and_build_grid(args: argparse.Namespace) -> np.ndarray:
     return args.wn_min + np.arange(count + 1, dtype=np.float64) * args.resolution
 
 
+def _resolve_filename(args: argparse.Namespace) -> str:
+    if args.filename:
+        return str(args.filename)
+    return resolve_hitran_cia_pair(args.pair).filename
+
+
 def _load_dataset(args: argparse.Namespace):
     return load_cia_dataset(
         cache_dir=args.hitran_dir,
-        filename=args.filename,
+        filename=_resolve_filename(args),
         pair=args.pair,
         refresh=args.refresh,
     )

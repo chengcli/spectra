@@ -48,6 +48,30 @@ class HitranSpecies:
         return f"{self.name}-{self.name}"
 
 
+@dataclass(frozen=True)
+class HitranCiaPair:
+    """Resolved HITRAN CIA metadata for one collisional pair."""
+
+    pair: str
+    filename: str
+
+
+def _normalize_cia_pair_name(pair: str) -> str:
+    return "-".join(part.strip().upper() for part in str(pair).split("-") if part.strip())
+
+
+_HITRAN_CIA_PAIRS_BY_NAME: dict[str, HitranCiaPair] = {
+    "CO2-CO2": HitranCiaPair(pair="CO2-CO2", filename="CO2-CO2_2024.cia"),
+    "H2-H2": HitranCiaPair(pair="H2-H2", filename="H2-H2_2011.cia"),
+    "CH4-CH4": HitranCiaPair(pair="CH4-CH4", filename="CH4-CH4_2011.cia"),
+    "N2-N2": HitranCiaPair(pair="N2-N2", filename="N2-N2_2021.cia"),
+    "CO2-CH4": HitranCiaPair(pair="CO2-CH4", filename="CO2-CH4_2024.cia"),
+    "CO2-H2": HitranCiaPair(pair="CO2-H2", filename="CO2-H2_2024.cia"),
+    "H2-HE": HitranCiaPair(pair="H2-He", filename="H2-He_2011.cia"),
+    "N2-CH4": HitranCiaPair(pair="N2-CH4", filename="N2-CH4_2024.cia"),
+}
+
+
 _HITRAN_SPECIES_BY_NAME: dict[str, HitranSpecies] = {
     "CO2": HitranSpecies(
         name="CO2",
@@ -80,6 +104,22 @@ _HITRAN_SPECIES_BY_NAME: dict[str, HitranSpecies] = {
         cia_filename="N2-N2_2021.cia",
     ),
 }
+
+
+def resolve_hitran_cia_pair(pair: str) -> HitranCiaPair:
+    """Resolve a supported HITRAN CIA pair by name, allowing reversed order."""
+    key = _normalize_cia_pair_name(pair)
+    resolved = _HITRAN_CIA_PAIRS_BY_NAME.get(key)
+    if resolved is not None:
+        return resolved
+    parts = key.split("-")
+    if len(parts) == 2:
+        reversed_key = f"{parts[1]}-{parts[0]}"
+        resolved = _HITRAN_CIA_PAIRS_BY_NAME.get(reversed_key)
+        if resolved is not None:
+            return resolved
+    supported = ", ".join(sorted(metadata.pair for metadata in _HITRAN_CIA_PAIRS_BY_NAME.values()))
+    raise ValueError(f"Unsupported CIA pair {pair!r}. Supported pairs: {supported}.")
 
 
 def resolve_hitran_species(name: str) -> HitranSpecies:
