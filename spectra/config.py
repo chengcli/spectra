@@ -117,6 +117,7 @@ class RunConfig:
     isotopologue_ids: tuple[int, ...] | None = None
     cia_index_url: str = "https://hitran.org/cia/"
     refresh_hitran: bool = False
+    min_line_strength: float = 1.0e-27
 
     @property
     def spectral_bands(self) -> tuple[SpectralBandConfig, SpectralBandConfig]:

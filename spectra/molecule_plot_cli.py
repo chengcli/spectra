@@ -3,8 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
+import tempfile
 
+os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "spectra_matplotlib"))
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
 
 from .config import RunConfig, SpectralBandConfig
@@ -68,19 +75,29 @@ def _resolve_cia_pair(args: argparse.Namespace, config: RunConfig) -> str:
     return str(args.cia_pair or f"{config.hitran_species.name}-{config.hitran_species.name}")
 
 
+def _load_requested_cia_dataset(args: argparse.Namespace, config: RunConfig):
+    if not getattr(args, "cia_filename", None):
+        return None
+    return load_cia_dataset(
+        cache_dir=args.hitran_dir,
+        filename=str(args.cia_filename),
+        pair=_resolve_cia_pair(args, config),
+        index_url=str(args.cia_index_url),
+        refresh=bool(args.refresh_cia),
+    )
+
+
 def _compute_requested_absorption_spectrum(args: argparse.Namespace):
     band, config = _build_band_and_config(args)
     temperature_k = float(args.temperature_k)
     pressure_pa = float(args.pressure_bar) * 1.0e5
-    if getattr(args, "cia_filename", None):
+    cia_dataset = _load_requested_cia_dataset(args, config)
+    if cia_dataset is not None:
         line_db = download_hitran_lines(config)
-        line_provider = HapiLineProvider(line_db.table_name, cache_dir=line_db.cache_dir)
-        cia_dataset = load_cia_dataset(
-            cache_dir=args.hitran_dir,
-            filename=str(args.cia_filename),
-            pair=_resolve_cia_pair(args, config),
-            index_url=str(args.cia_index_url),
-            refresh=bool(args.refresh_cia),
+        line_provider = HapiLineProvider(
+            line_db.table_name,
+            cache_dir=line_db.cache_dir,
+            min_line_strength=config.min_line_strength,
         )
         spectrum = compute_absorption_spectrum_from_sources(
             species_name=config.hitran_species.name,
@@ -229,8 +246,246 @@ def main_line_positions() -> None:
         args.figure,
         wavenumber_min_cm1=band.wavenumber_min_cm1,
         wavenumber_max_cm1=band.wavenumber_max_cm1,
+        min_line_strength=config.min_line_strength,
     )
     print(f"Species: {line_list.species_name}")
     print(f"Table: {line_list.table_name}")
     print(f"Lines: {line_list.wavenumber_cm1.size}")
     _print_positive_summary(line_list.line_intensity, "Line strength", "cm^-1 / (molecule cm^-2)")
+
+
+def _mask_nonpositive(values: np.ndarray) -> np.ndarray:
+    masked = np.asarray(values, dtype=np.float64).copy()
+    masked[masked <= 0.0] = np.nan
+    return masked
+
+
+def _apply_positive_log_scale(ax, series: list[np.ndarray]) -> bool:
+    has_positive = any(np.any(np.asarray(values, dtype=np.float64) > 0.0) for values in series)
+    if has_positive:
+        ax.set_yscale("log")
+    return has_positive
+
+
+def _add_legend_if_needed(ax) -> None:
+    handles, _ = ax.get_legend_handles_labels()
+    if handles:
+        ax.legend(loc="upper right", fontsize=8)
+
+
+def _style_shared_axis(ax, *, xlim: tuple[float, float]) -> None:
+    ax.set_xlim(*xlim)
+    ax.grid(True, which="both", alpha=0.25)
+    ax.tick_params(labelsize=8)
+
+
+def _plot_line_positions_panel(
+    ax,
+    line_list,
+    *,
+    xlim: tuple[float, float],
+    min_line_strength: float = 1.0e-27,
+) -> None:
+    mask = (
+        (line_list.wavenumber_cm1 >= xlim[0])
+        & (line_list.wavenumber_cm1 <= xlim[1])
+        & (line_list.line_intensity >= float(min_line_strength))
+    )
+    wavenumber = line_list.wavenumber_cm1[mask]
+    strength = line_list.line_intensity[mask]
+    if wavenumber.size == 0:
+        ax.text(0.5, 0.5, "No line strengths above the minimum threshold in range.", ha="center", va="center", transform=ax.transAxes)
+        ax.set_ylabel("Line strength", fontsize=9)
+        _style_shared_axis(ax, xlim=xlim)
+        return
+    ymin = float(min_line_strength)
+    ax.vlines(wavenumber, ymin, strength, color="0.25", alpha=0.2, linewidth=0.35)
+    ax.scatter(wavenumber, strength, s=5.0, color="tab:blue", alpha=0.75, linewidths=0.0)
+    ax.set_yscale("log")
+    ax.set_ylabel("Line strength\n[cm$^{-1}$/ (molecule cm$^{-2}$)]", fontsize=9)
+    ax.set_title("Molecular line positions and strengths", fontsize=10, loc="left")
+    _style_shared_axis(ax, xlim=xlim)
+
+
+def _plot_cross_section_panel(ax, spectrum, *, xlim: tuple[float, float], show_components: bool) -> None:
+    if show_components:
+        ax.plot(spectrum.wavenumber_cm1, _mask_nonpositive(spectrum.sigma_line_cm2_molecule), label="Line", linewidth=1.0)
+        ax.plot(
+            spectrum.wavenumber_cm1,
+            _mask_nonpositive(spectrum.sigma_cia_cm2_molecule),
+            label="CIA / Continuum",
+            linewidth=1.0,
+        )
+    ax.plot(
+        spectrum.wavenumber_cm1,
+        _mask_nonpositive(spectrum.sigma_total_cm2_molecule),
+        label="Total" if show_components else "Cross section",
+        linewidth=1.4,
+    )
+    if not _apply_positive_log_scale(
+        ax,
+        [
+            spectrum.sigma_total_cm2_molecule,
+            spectrum.sigma_line_cm2_molecule if show_components else np.zeros(1, dtype=np.float64),
+            spectrum.sigma_cia_cm2_molecule if show_components else np.zeros(1, dtype=np.float64),
+        ],
+    ):
+        ax.text(0.5, 0.5, "No positive cross-section values.", ha="center", va="center", transform=ax.transAxes)
+    ax.set_ylabel("Cross section\n[cm$^2$ / molecule]", fontsize=9)
+    ax.set_title("Absorption cross section", fontsize=10, loc="left")
+    _style_shared_axis(ax, xlim=xlim)
+    _add_legend_if_needed(ax)
+
+
+def _plot_binary_cia_panel(ax, cia_dataset, *, temperature_k: float, grid_cm1: np.ndarray, xlim: tuple[float, float]) -> None:
+    binary_coefficient = cia_dataset.interpolate_to_grid(temperature_k, grid_cm1)
+    ax.plot(grid_cm1, _mask_nonpositive(binary_coefficient), color="tab:purple", linewidth=1.2)
+    if not _apply_positive_log_scale(ax, [binary_coefficient]):
+        ax.text(0.5, 0.5, "No positive CIA values on the requested grid.", ha="center", va="center", transform=ax.transAxes)
+    ax.set_ylabel("CIA binary coeff.\n[cm$^5$ / molecule$^2$]", fontsize=9)
+    ax.set_title(f"CIA binary absorption coefficient ({cia_dataset.pair})", fontsize=10, loc="left")
+    _style_shared_axis(ax, xlim=xlim)
+
+
+def _plot_attenuation_panel(ax, spectrum, *, xlim: tuple[float, float], show_components: bool) -> None:
+    if show_components:
+        ax.plot(spectrum.wavenumber_cm1, _mask_nonpositive(spectrum.attenuation_line_m1), label="Line", linewidth=1.0)
+        ax.plot(
+            spectrum.wavenumber_cm1,
+            _mask_nonpositive(spectrum.attenuation_cia_m1),
+            label="CIA / Continuum",
+            linewidth=1.0,
+        )
+    ax.plot(
+        spectrum.wavenumber_cm1,
+        _mask_nonpositive(spectrum.attenuation_total_m1),
+        label="Total" if show_components else "Attenuation",
+        linewidth=1.4,
+    )
+    if not _apply_positive_log_scale(
+        ax,
+        [
+            spectrum.attenuation_total_m1,
+            spectrum.attenuation_line_m1 if show_components else np.zeros(1, dtype=np.float64),
+            spectrum.attenuation_cia_m1 if show_components else np.zeros(1, dtype=np.float64),
+        ],
+    ):
+        ax.text(0.5, 0.5, "No positive attenuation values.", ha="center", va="center", transform=ax.transAxes)
+    ax.set_ylabel("Attenuation\n[1 / m]", fontsize=9)
+    ax.set_title("Attenuation coefficient", fontsize=10, loc="left")
+    _style_shared_axis(ax, xlim=xlim)
+    _add_legend_if_needed(ax)
+
+
+def _plot_transmittance_panel(ax, transmittance, *, xlim: tuple[float, float], show_components: bool) -> None:
+    if show_components:
+        ax.plot(transmittance.wavenumber_cm1, transmittance.transmittance_line, label="Line", linewidth=1.0)
+        ax.plot(
+            transmittance.wavenumber_cm1,
+            transmittance.transmittance_cia,
+            label="CIA / Continuum",
+            linewidth=1.0,
+        )
+    ax.plot(
+        transmittance.wavenumber_cm1,
+        transmittance.transmittance_total,
+        label="Total" if show_components else "Transmittance",
+        linewidth=1.4,
+    )
+    ax.set_ylabel("Transmittance", fontsize=9)
+    ax.set_ylim(0.0, 1.01)
+    ax.set_title("Transmittance", fontsize=10, loc="left")
+    _style_shared_axis(ax, xlim=xlim)
+    _add_legend_if_needed(ax)
+
+
+def build_overview_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Generate a US-letter PDF overview of molecular lines, cross section, optional CIA, attenuation, and transmittance."
+    )
+    _add_common_arguments(parser)
+    _add_external_cia_arguments(parser, required=False)
+    parser.add_argument("--path-length-km", type=float, default=1.0)
+    parser.add_argument("--figure", type=Path, default=Path("output/molecule_overview_300K_1bar.pdf"))
+    return parser
+
+
+def main_overview() -> None:
+    args = build_overview_parser().parse_args()
+    if args.path_length_km <= 0.0:
+        raise ValueError("path-length-km must be positive")
+    band, config = _build_band_and_config(args)
+    line_list = load_hitran_line_list(config)
+    _, _, spectrum = _compute_requested_absorption_spectrum(args)
+    transmittance = compute_transmittance_spectrum(
+        spectrum=spectrum,
+        path_length_m=float(args.path_length_km) * 1000.0,
+    )
+    cia_dataset = _load_requested_cia_dataset(args, config)
+    xlim = (band.wavenumber_min_cm1, band.wavenumber_max_cm1)
+    figure_path = args.figure
+    figure_path.parent.mkdir(parents=True, exist_ok=True)
+
+    fig, axes = plt.subplots(nrows=5, ncols=1, figsize=(8.5, 11.0), squeeze=False)
+    axes_flat = axes[:, 0]
+    fig.subplots_adjust(
+        left=1.0 / 8.5,
+        right=1.0 - 1.0 / 8.5,
+        bottom=1.0 / 11.0,
+        top=1.0 - 1.0 / 11.0,
+        hspace=0.5,
+    )
+    fig.text(
+        1.0 / 8.5,
+        1.0 - 0.45 / 11.0,
+        (
+            f"{spectrum.species_name} overview | "
+            f"{band.wavenumber_min_cm1:.3f}-{band.wavenumber_max_cm1:.3f} cm$^{{-1}}$ | "
+            f"T={spectrum.temperature_k:.1f} K | p={spectrum.pressure_pa / 1.0e5:.3f} bar | "
+            f"L={transmittance.path_length_m / 1000.0:.3f} km"
+        ),
+        ha="left",
+        va="center",
+        fontsize=11,
+    )
+
+    show_components = cia_dataset is not None
+    _plot_line_positions_panel(
+        axes_flat[0],
+        line_list,
+        xlim=xlim,
+        min_line_strength=config.min_line_strength,
+    )
+    _plot_cross_section_panel(axes_flat[1], spectrum, xlim=xlim, show_components=show_components)
+    if cia_dataset is not None:
+        _plot_binary_cia_panel(
+            axes_flat[2],
+            cia_dataset,
+            temperature_k=spectrum.temperature_k,
+            grid_cm1=spectrum.wavenumber_cm1,
+            xlim=xlim,
+        )
+        _plot_attenuation_panel(axes_flat[3], spectrum, xlim=xlim, show_components=True)
+        _plot_transmittance_panel(axes_flat[4], transmittance, xlim=xlim, show_components=True)
+        axes_flat[4].set_xlabel("Wavenumber [cm$^{-1}$]", fontsize=10)
+        last_data_axis_index = 4
+    else:
+        _plot_attenuation_panel(axes_flat[2], spectrum, xlim=xlim, show_components=False)
+        _plot_transmittance_panel(axes_flat[3], transmittance, xlim=xlim, show_components=False)
+        axes_flat[3].set_xlabel("Wavenumber [cm$^{-1}$]", fontsize=10)
+        axes_flat[4].axis("off")
+        last_data_axis_index = 3
+
+    for idx, ax in enumerate(axes_flat):
+        if idx <= last_data_axis_index:
+            ax.set_xlabel("Wavenumber [cm$^{-1}$]", fontsize=10)
+    fig.savefig(figure_path)
+    plt.close(fig)
+
+    print(f"Overview figure: {figure_path}")
+    print(f"Species: {spectrum.species_name}")
+    print(f"Grid points: {spectrum.wavenumber_cm1.size}")
+    print(f"Path length: {transmittance.path_length_m / 1000.0:.3f} km")
+    if cia_dataset is not None:
+        print(f"CIA file: {cia_dataset.source_path}")
+        print(f"CIA pair: {cia_dataset.pair}")
