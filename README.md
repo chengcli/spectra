@@ -25,6 +25,20 @@ The runtime expects these packages to already be available:
 Optional external data used by the H2O continuum path:
 - `external/MT_CKD_H2O/data/absco-ref_wv-mt-ckd.nc`
 
+Clone with submodules or initialize them after cloning:
+
+```bash
+git clone --recurse-submodules <repo-url>
+cd spectra
+git submodule update --init --recursive
+```
+
+If the repository is already cloned without submodules:
+
+```bash
+git submodule update --init --recursive
+```
+
 Run tests with:
 
 ```bash
@@ -38,7 +52,7 @@ python -m pytest
 - [hitran](/home/chengcli/scix/repos/spectra/hitran): cached HITRAN line and CIA files
 - [output](/home/chengcli/scix/repos/spectra/output): generated plots and NetCDF products
 - [tests](/home/chengcli/scix/repos/spectra/tests): automated tests
-- [external/MT_CKD_H2O](/home/chengcli/scix/repos/spectra/external/MT_CKD_H2O): fetched MT_CKD H2O continuum model data
+- [external/MT_CKD_H2O](/home/chengcli/scix/repos/spectra/external/MT_CKD_H2O): MT_CKD H2O continuum model data managed as a git submodule
 
 ## Public API
 
