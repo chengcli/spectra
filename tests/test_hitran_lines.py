@@ -1,3 +1,4 @@
+import numpy as np
 from venus_atm_1d.config import VenusRunConfig
 from venus_atm_1d.hitran_lines import download_hitran_lines
 
@@ -85,3 +86,18 @@ def test_download_hitran_lines_refetches_contaminated_cache(monkeypatch, tmp_pat
             config.sw_band.wavenumber_max_cm1,
         )
     ]
+
+
+from venus_atm_1d.hitran_lines import HitranLineList, plot_hitran_line_positions
+
+
+def test_plot_hitran_line_positions_writes_png(tmp_path):
+    line_list = HitranLineList(
+        species_name="H2",
+        table_name="mock",
+        wavenumber_cm1=np.array([20.0, 100.0, 1000.0]),
+        line_intensity=np.array([1.0e-30, 1.0e-25, 1.0e-20]),
+    )
+    figure_path = tmp_path / "h2_lines.png"
+    plot_hitran_line_positions(line_list, figure_path)
+    assert figure_path.exists()
