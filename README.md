@@ -200,7 +200,8 @@ python scripts/plot_cia_transmission.py --filename H2-H2_2011.cia --pair H2-H2 -
 - [plot_molecule_xsection.py](/home/chengcli/scix/repos/spectra/scripts/plot_molecule_xsection.py): total molecular absorption cross section in `cm^2 / molecule`
 - [plot_molecule_attenuation.py](/home/chengcli/scix/repos/spectra/scripts/plot_molecule_attenuation.py): total molecular attenuation in `1/m`
 - [plot_molecule_transmission.py](/home/chengcli/scix/repos/spectra/scripts/plot_molecule_transmission.py): total molecular transmission over a fixed path length
-- [plot_molecule_overview.py](/home/chengcli/scix/repos/spectra/scripts/plot_molecule_overview.py): 5-row US-letter PDF overview of lines, cross section, optional CIA, attenuation, and transmittance
+- [plot_molecule_overview.py](/home/chengcli/scix/repos/spectra/scripts/plot_molecule_overview.py): 5-row US-letter PDF overview of lines, cross section, self-CIA or continuum when available, attenuation, and transmittance
+- [gen_molecule_overview.py](/home/chengcli/scix/repos/spectra/scripts/gen_molecule_overview.py): multi-page PDF wrapper over one or more species and repeated wavenumber ranges
 
 Example:
 
@@ -211,6 +212,14 @@ python scripts/plot_molecule_transmission.py --species H2O --temperature-k 300 -
 ```
 
 Species support details and overview plot examples live in [SUPPORT_SPECIES.md](/home/chengcli/scix/repos/spectra/SUPPORT_SPECIES.md).
+
+Batch overview example:
+
+`--species` accepts a comma-separated list, and `--wn-range` can be repeated.
+
+```bash
+python scripts/gen_molecule_overview.py --species H2,CO2,H2O,CH4,N2 --wn-range=25,2500 --wn-range=2501,20000 --temperature-k 300 --pressure-bar 1 --path-length-km 1 --figure output/molecule_overviews_300K_1bar_1km.pdf
+```
 
 ## Caching behavior
 
