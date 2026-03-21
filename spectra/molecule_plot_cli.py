@@ -12,6 +12,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.backends.backend_pdf import PdfPages
 import numpy as np
 
 from .config import RunConfig, SpectralBandConfig
@@ -75,12 +76,20 @@ def _resolve_cia_pair(args: argparse.Namespace, config: RunConfig) -> str:
     return str(args.cia_pair or f"{config.hitran_species.name}-{config.hitran_species.name}")
 
 
+def _resolve_self_component_filename(args: argparse.Namespace, config: RunConfig) -> str | None:
+    explicit = getattr(args, "cia_filename", None)
+    if explicit:
+        return str(explicit)
+    return config.hitran_species.cia_filename
+
+
 def _load_requested_cia_dataset(args: argparse.Namespace, config: RunConfig):
-    if not getattr(args, "cia_filename", None):
+    cia_filename = _resolve_self_component_filename(args, config)
+    if cia_filename is None:
         return None
     return load_cia_dataset(
         cache_dir=args.hitran_dir,
-        filename=str(args.cia_filename),
+        filename=cia_filename,
         pair=_resolve_cia_pair(args, config),
         index_url=str(args.cia_index_url),
         refresh=bool(args.refresh_cia),
@@ -279,6 +288,31 @@ def _style_shared_axis(ax, *, xlim: tuple[float, float]) -> None:
     ax.tick_params(labelsize=8)
 
 
+def _resolve_overview_component_label(*, cia_dataset, spectrum) -> str:
+    if cia_dataset is not None:
+        return "CIA"
+    if np.any(np.asarray(spectrum.sigma_cia_cm2_molecule, dtype=np.float64) > 0.0):
+        return "Continuum"
+    return "Secondary"
+
+
+def _resolve_overview_component_title(*, cia_dataset, spectrum) -> str:
+    if cia_dataset is not None:
+        return f"CIA binary absorption coefficient ({cia_dataset.pair})"
+    if spectrum.species_name.upper() == "H2O":
+        return "H2O continuum contribution (MT_CKD)"
+    return f"{spectrum.species_name} continuum contribution"
+
+
+def _make_overview_header_text(*, spectrum, transmittance, band) -> str:
+    return (
+        f"{spectrum.species_name} overview | "
+        f"{band.wavenumber_min_cm1:.3f}-{band.wavenumber_max_cm1:.3f} cm$^{{-1}}$ | "
+        f"T={spectrum.temperature_k:.1f} K | p={spectrum.pressure_pa / 1.0e5:.3f} bar | "
+        f"L={transmittance.path_length_m / 1000.0:.3f} km"
+    )
+
+
 def _plot_line_positions_panel(
     ax,
     line_list,
@@ -307,13 +341,13 @@ def _plot_line_positions_panel(
     _style_shared_axis(ax, xlim=xlim)
 
 
-def _plot_cross_section_panel(ax, spectrum, *, xlim: tuple[float, float], show_components: bool) -> None:
+def _plot_cross_section_panel(ax, spectrum, *, xlim: tuple[float, float], show_components: bool, component_label: str) -> None:
     if show_components:
         ax.plot(spectrum.wavenumber_cm1, _mask_nonpositive(spectrum.sigma_line_cm2_molecule), label="Line", linewidth=1.0)
         ax.plot(
             spectrum.wavenumber_cm1,
             _mask_nonpositive(spectrum.sigma_cia_cm2_molecule),
-            label="CIA / Continuum",
+            label=component_label,
             linewidth=1.0,
         )
     ax.plot(
@@ -337,36 +371,30 @@ def _plot_cross_section_panel(ax, spectrum, *, xlim: tuple[float, float], show_c
     _add_legend_if_needed(ax)
 
 
-def _plot_binary_cia_panel(ax, cia_dataset, *, temperature_k: float, grid_cm1: np.ndarray, xlim: tuple[float, float]) -> None:
-    binary_coefficient = cia_dataset.interpolate_to_grid(temperature_k, grid_cm1)
-    ax.plot(grid_cm1, _mask_nonpositive(binary_coefficient), color="tab:purple", linewidth=1.2)
-    if not _apply_positive_log_scale(ax, [binary_coefficient]):
-        ax.text(0.5, 0.5, "No positive CIA values on the requested grid.", ha="center", va="center", transform=ax.transAxes)
-    ax.set_ylabel("CIA binary coeff.\n[cm$^5$ / molecule$^2$]", fontsize=9)
-    ax.set_title(f"CIA binary absorption coefficient ({cia_dataset.pair})", fontsize=10, loc="left")
+def _plot_secondary_component_panel(ax, *, cia_dataset, spectrum, temperature_k: float, xlim: tuple[float, float]) -> None:
+    if cia_dataset is not None:
+        values = cia_dataset.interpolate_to_grid(temperature_k, spectrum.wavenumber_cm1)
+        ylabel = "CIA binary coeff.\n[cm$^5$ / molecule$^2$]"
+        empty_text = "No positive CIA values on the requested grid."
+    else:
+        values = spectrum.sigma_cia_cm2_molecule
+        ylabel = "Continuum cross section\n[cm$^2$ / molecule]"
+        empty_text = "No positive continuum contribution on the requested grid."
+    ax.plot(spectrum.wavenumber_cm1, _mask_nonpositive(values), color="tab:purple", linewidth=1.2)
+    if not _apply_positive_log_scale(ax, [values]):
+        ax.text(0.5, 0.5, empty_text, ha="center", va="center", transform=ax.transAxes)
+    ax.set_ylabel(ylabel, fontsize=9)
+    ax.set_title(_resolve_overview_component_title(cia_dataset=cia_dataset, spectrum=spectrum), fontsize=10, loc="left")
     _style_shared_axis(ax, xlim=xlim)
 
 
-def _plot_continuum_cross_section_panel(ax, spectrum, *, xlim: tuple[float, float]) -> None:
-    continuum = spectrum.sigma_cia_cm2_molecule
-    ax.plot(spectrum.wavenumber_cm1, _mask_nonpositive(continuum), color="tab:purple", linewidth=1.2)
-    if not _apply_positive_log_scale(ax, [continuum]):
-        ax.text(0.5, 0.5, "No positive continuum contribution on the requested grid.", ha="center", va="center", transform=ax.transAxes)
-    title = f"{spectrum.species_name} continuum contribution"
-    if spectrum.species_name.upper() == "H2O":
-        title = "H2O continuum contribution (MT_CKD)"
-    ax.set_ylabel("Continuum cross section\n[cm$^2$ / molecule]", fontsize=9)
-    ax.set_title(title, fontsize=10, loc="left")
-    _style_shared_axis(ax, xlim=xlim)
-
-
-def _plot_attenuation_panel(ax, spectrum, *, xlim: tuple[float, float], show_components: bool) -> None:
+def _plot_attenuation_panel(ax, spectrum, *, xlim: tuple[float, float], show_components: bool, component_label: str) -> None:
     if show_components:
         ax.plot(spectrum.wavenumber_cm1, _mask_nonpositive(spectrum.attenuation_line_m1), label="Line", linewidth=1.0)
         ax.plot(
             spectrum.wavenumber_cm1,
             _mask_nonpositive(spectrum.attenuation_cia_m1),
-            label="CIA / Continuum",
+            label=component_label,
             linewidth=1.0,
         )
     ax.plot(
@@ -390,13 +418,13 @@ def _plot_attenuation_panel(ax, spectrum, *, xlim: tuple[float, float], show_com
     _add_legend_if_needed(ax)
 
 
-def _plot_transmittance_panel(ax, transmittance, *, xlim: tuple[float, float], show_components: bool) -> None:
+def _plot_transmittance_panel(ax, transmittance, *, xlim: tuple[float, float], show_components: bool, component_label: str) -> None:
     if show_components:
         ax.plot(transmittance.wavenumber_cm1, transmittance.transmittance_line, label="Line", linewidth=1.0)
         ax.plot(
             transmittance.wavenumber_cm1,
             transmittance.transmittance_cia,
-            label="CIA / Continuum",
+            label=component_label,
             linewidth=1.0,
         )
     ax.plot(
@@ -412,6 +440,169 @@ def _plot_transmittance_panel(ax, transmittance, *, xlim: tuple[float, float], s
     _add_legend_if_needed(ax)
 
 
+def _render_overview_page(fig, axes_flat, *, band, config, spectrum, transmittance, line_list, cia_dataset) -> None:
+    xlim = (band.wavenumber_min_cm1, band.wavenumber_max_cm1)
+    fig.subplots_adjust(
+        left=1.0 / 8.5,
+        right=1.0 - 1.0 / 8.5,
+        bottom=1.0 / 11.0,
+        top=1.0 - 1.0 / 11.0,
+        hspace=0.5,
+    )
+    fig.text(
+        1.0 / 8.5,
+        1.0 - 0.45 / 11.0,
+        _make_overview_header_text(spectrum=spectrum, transmittance=transmittance, band=band),
+        ha="left",
+        va="center",
+        fontsize=11,
+    )
+
+    has_secondary_component = bool(np.any(np.asarray(spectrum.sigma_cia_cm2_molecule, dtype=np.float64) > 0.0))
+    component_label = _resolve_overview_component_label(cia_dataset=cia_dataset, spectrum=spectrum)
+    show_components = has_secondary_component
+    _plot_line_positions_panel(
+        axes_flat[0],
+        line_list,
+        xlim=xlim,
+        min_line_strength=config.min_line_strength,
+    )
+    _plot_cross_section_panel(axes_flat[1], spectrum, xlim=xlim, show_components=show_components, component_label=component_label)
+    if show_components:
+        _plot_secondary_component_panel(
+            axes_flat[2],
+            cia_dataset=cia_dataset,
+            spectrum=spectrum,
+            temperature_k=spectrum.temperature_k,
+            xlim=xlim,
+        )
+        _plot_attenuation_panel(axes_flat[3], spectrum, xlim=xlim, show_components=True, component_label=component_label)
+        _plot_transmittance_panel(axes_flat[4], transmittance, xlim=xlim, show_components=True, component_label=component_label)
+        last_data_axis_index = 4
+    else:
+        _plot_attenuation_panel(axes_flat[2], spectrum, xlim=xlim, show_components=False, component_label=component_label)
+        _plot_transmittance_panel(axes_flat[3], transmittance, xlim=xlim, show_components=False, component_label=component_label)
+        axes_flat[4].axis("off")
+        last_data_axis_index = 3
+
+    for idx, ax in enumerate(axes_flat):
+        if idx <= last_data_axis_index:
+            ax.set_xlabel("Wavenumber [cm$^{-1}$]", fontsize=10)
+
+
+def _compute_overview_products(args: argparse.Namespace):
+    if args.path_length_km <= 0.0:
+        raise ValueError("path-length-km must be positive")
+    band, config = _build_band_and_config(args)
+    line_list = load_hitran_line_list(config)
+    _, _, spectrum = _compute_requested_absorption_spectrum(args)
+    transmittance = compute_transmittance_spectrum(
+        spectrum=spectrum,
+        path_length_m=float(args.path_length_km) * 1000.0,
+    )
+    cia_dataset = _load_requested_cia_dataset(args, config)
+    return band, config, line_list, spectrum, transmittance, cia_dataset
+
+
+def _print_overview_summary(*, figure_path: Path, spectrum, transmittance, cia_dataset) -> None:
+    print(f"Overview figure: {figure_path}")
+    print(f"Species: {spectrum.species_name}")
+    print(f"Grid points: {spectrum.wavenumber_cm1.size}")
+    print(f"Path length: {transmittance.path_length_m / 1000.0:.3f} km")
+    if cia_dataset is not None:
+        print(f"CIA file: {cia_dataset.source_path}")
+        print(f"CIA pair: {cia_dataset.pair}")
+
+
+class _SplitSpeciesAction(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None) -> None:
+        species: list[str] = []
+        for value in values:
+            species.extend(part.strip() for part in str(value).split(",") if part.strip())
+        setattr(namespace, self.dest, species)
+
+
+def _parse_wn_range(value: str) -> tuple[float, float]:
+    lower_text, sep, upper_text = str(value).partition(",")
+    if not sep:
+        raise argparse.ArgumentTypeError("wn-range must have the form min,max")
+    try:
+        lower = float(lower_text)
+        upper = float(upper_text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("wn-range must contain numeric min,max values") from exc
+    if upper < lower:
+        raise argparse.ArgumentTypeError("wn-range max must be >= min")
+    return lower, upper
+
+
+def build_molecule_overview_batch_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Generate a combined multi-page PDF of molecule overview plots over one or more wavenumber ranges."
+    )
+    parser.add_argument("--hitran-dir", type=Path, default=Path("hitran"))
+    parser.add_argument("--species", nargs="+", action=_SplitSpeciesAction, default=["H2", "CO2", "H2O", "CH4", "N2"])
+    parser.add_argument("--temperature-k", type=float, default=300.0)
+    parser.add_argument("--pressure-bar", type=float, default=1.0)
+    parser.add_argument("--resolution", type=float, default=1.0)
+    parser.add_argument("--path-length-km", type=float, default=1.0)
+    parser.add_argument("--wn-range", dest="wn_ranges", action="append", type=_parse_wn_range, required=True)
+    parser.add_argument("--refresh-hitran", action="store_true")
+    parser.add_argument("--cia-index-url", default="https://hitran.org/cia/")
+    parser.add_argument("--refresh-cia", action="store_true")
+    parser.add_argument("--figure", type=Path, default=Path("output/molecule_overview_collection.pdf"))
+    return parser
+
+
+def main_overview_batch() -> None:
+    args = build_molecule_overview_batch_parser().parse_args()
+    if args.path_length_km <= 0.0:
+        raise ValueError("path-length-km must be positive")
+    figure_path = args.figure
+    figure_path.parent.mkdir(parents=True, exist_ok=True)
+    page_count = 0
+    with PdfPages(figure_path) as pdf:
+        for species in args.species:
+            for wn_min, wn_max in args.wn_ranges:
+                page_args = argparse.Namespace(
+                    hitran_dir=args.hitran_dir,
+                    species=species,
+                    temperature_k=args.temperature_k,
+                    pressure_bar=args.pressure_bar,
+                    wn_min=wn_min,
+                    wn_max=wn_max,
+                    resolution=args.resolution,
+                    refresh_hitran=args.refresh_hitran,
+                    cia_filename=None,
+                    cia_pair=None,
+                    cia_index_url=args.cia_index_url,
+                    refresh_cia=args.refresh_cia,
+                    path_length_km=args.path_length_km,
+                    figure=figure_path,
+                )
+                band, config, line_list, spectrum, transmittance, cia_dataset = _compute_overview_products(page_args)
+                fig, axes = plt.subplots(nrows=5, ncols=1, figsize=(8.5, 11.0), squeeze=False)
+                _render_overview_page(
+                    fig,
+                    axes[:, 0],
+                    band=band,
+                    config=config,
+                    spectrum=spectrum,
+                    transmittance=transmittance,
+                    line_list=line_list,
+                    cia_dataset=cia_dataset,
+                )
+                pdf.savefig(fig)
+                plt.close(fig)
+                page_count += 1
+                component_label = _resolve_overview_component_label(cia_dataset=cia_dataset, spectrum=spectrum) if np.any(np.asarray(spectrum.sigma_cia_cm2_molecule, dtype=np.float64) > 0.0) else "none"
+                print(
+                    f"Added page {page_count}: {species} | {wn_min:.3f}-{wn_max:.3f} cm^-1 | secondary={component_label}"
+                )
+    print(f"Combined overview figure: {figure_path}")
+    print(f"Pages: {page_count}")
+
+
 def build_overview_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Generate a US-letter PDF overview of molecular lines, cross section, optional CIA, attenuation, and transmittance."
@@ -425,84 +616,27 @@ def build_overview_parser() -> argparse.ArgumentParser:
 
 def main_overview() -> None:
     args = build_overview_parser().parse_args()
-    if args.path_length_km <= 0.0:
-        raise ValueError("path-length-km must be positive")
-    band, config = _build_band_and_config(args)
-    line_list = load_hitran_line_list(config)
-    _, _, spectrum = _compute_requested_absorption_spectrum(args)
-    transmittance = compute_transmittance_spectrum(
-        spectrum=spectrum,
-        path_length_m=float(args.path_length_km) * 1000.0,
-    )
-    cia_dataset = _load_requested_cia_dataset(args, config)
-    xlim = (band.wavenumber_min_cm1, band.wavenumber_max_cm1)
+    band, config, line_list, spectrum, transmittance, cia_dataset = _compute_overview_products(args)
     figure_path = args.figure
     figure_path.parent.mkdir(parents=True, exist_ok=True)
 
     fig, axes = plt.subplots(nrows=5, ncols=1, figsize=(8.5, 11.0), squeeze=False)
-    axes_flat = axes[:, 0]
-    fig.subplots_adjust(
-        left=1.0 / 8.5,
-        right=1.0 - 1.0 / 8.5,
-        bottom=1.0 / 11.0,
-        top=1.0 - 1.0 / 11.0,
-        hspace=0.5,
+    _render_overview_page(
+        fig,
+        axes[:, 0],
+        band=band,
+        config=config,
+        spectrum=spectrum,
+        transmittance=transmittance,
+        line_list=line_list,
+        cia_dataset=cia_dataset,
     )
-    fig.text(
-        1.0 / 8.5,
-        1.0 - 0.45 / 11.0,
-        (
-            f"{spectrum.species_name} overview | "
-            f"{band.wavenumber_min_cm1:.3f}-{band.wavenumber_max_cm1:.3f} cm$^{{-1}}$ | "
-            f"T={spectrum.temperature_k:.1f} K | p={spectrum.pressure_pa / 1.0e5:.3f} bar | "
-            f"L={transmittance.path_length_m / 1000.0:.3f} km"
-        ),
-        ha="left",
-        va="center",
-        fontsize=11,
-    )
-
-    has_secondary_component = bool(np.any(np.asarray(spectrum.sigma_cia_cm2_molecule, dtype=np.float64) > 0.0))
-    show_components = has_secondary_component
-    _plot_line_positions_panel(
-        axes_flat[0],
-        line_list,
-        xlim=xlim,
-        min_line_strength=config.min_line_strength,
-    )
-    _plot_cross_section_panel(axes_flat[1], spectrum, xlim=xlim, show_components=show_components)
-    if cia_dataset is not None:
-        _plot_binary_cia_panel(
-            axes_flat[2],
-            cia_dataset,
-            temperature_k=spectrum.temperature_k,
-            grid_cm1=spectrum.wavenumber_cm1,
-            xlim=xlim,
-        )
-        _plot_attenuation_panel(axes_flat[3], spectrum, xlim=xlim, show_components=True)
-        _plot_transmittance_panel(axes_flat[4], transmittance, xlim=xlim, show_components=True)
-        last_data_axis_index = 4
-    elif has_secondary_component:
-        _plot_continuum_cross_section_panel(axes_flat[2], spectrum, xlim=xlim)
-        _plot_attenuation_panel(axes_flat[3], spectrum, xlim=xlim, show_components=True)
-        _plot_transmittance_panel(axes_flat[4], transmittance, xlim=xlim, show_components=True)
-        last_data_axis_index = 4
-    else:
-        _plot_attenuation_panel(axes_flat[2], spectrum, xlim=xlim, show_components=False)
-        _plot_transmittance_panel(axes_flat[3], transmittance, xlim=xlim, show_components=False)
-        axes_flat[4].axis("off")
-        last_data_axis_index = 3
-
-    for idx, ax in enumerate(axes_flat):
-        if idx <= last_data_axis_index:
-            ax.set_xlabel("Wavenumber [cm$^{-1}$]", fontsize=10)
     fig.savefig(figure_path)
     plt.close(fig)
 
-    print(f"Overview figure: {figure_path}")
-    print(f"Species: {spectrum.species_name}")
-    print(f"Grid points: {spectrum.wavenumber_cm1.size}")
-    print(f"Path length: {transmittance.path_length_m / 1000.0:.3f} km")
-    if cia_dataset is not None:
-        print(f"CIA file: {cia_dataset.source_path}")
-        print(f"CIA pair: {cia_dataset.pair}")
+    _print_overview_summary(
+        figure_path=figure_path,
+        spectrum=spectrum,
+        transmittance=transmittance,
+        cia_dataset=cia_dataset,
+    )
