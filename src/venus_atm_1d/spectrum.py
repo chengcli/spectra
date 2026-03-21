@@ -122,7 +122,7 @@ def compute_absorption_spectrum(
             pressure_pa=pressure_pa,
             h2o_vmr=1.0,
         )
-    else:
+    elif config.hitran_species.cia_filename is not None:
         cia_path = download_cia_file(config)
         cia_dataset = parse_cia_file(cia_path, config.cia_pair)
     return compute_absorption_spectrum_from_sources(

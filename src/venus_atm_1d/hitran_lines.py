@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import importlib
+import os
 from dataclasses import dataclass
 from pathlib import Path
+import tempfile
 
 import numpy as np
+
+os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "venus_atm_1d_matplotlib"))
 
 from .config import VenusRunConfig
 
@@ -26,6 +30,16 @@ class LineDatabase:
     cache_dir: Path
     wavenumber_min_cm1: float
     wavenumber_max_cm1: float
+
+
+@dataclass(frozen=True)
+class HitranLineList:
+    """Discrete HITRAN line positions and tabulated intensities."""
+
+    species_name: str
+    table_name: str
+    wavenumber_cm1: np.ndarray
+    line_intensity: np.ndarray
 
 
 class HapiLineProvider:
@@ -135,3 +149,57 @@ def download_hitran_lines(config: VenusRunConfig) -> LineDatabase:
         wavenumber_min_cm1=bounds_min,
         wavenumber_max_cm1=bounds_max,
     )
+
+
+def load_hitran_line_list(config: VenusRunConfig) -> HitranLineList:
+    """Load discrete HITRAN line positions and tabulated intensities for the configured species."""
+    line_db = download_hitran_lines(config)
+    hapi = _import_hapi()
+    hapi.db_begin(str(line_db.cache_dir))
+    hapi.storage2cache(line_db.table_name)
+    data = hapi.LOCAL_TABLE_CACHE[line_db.table_name]["data"]
+    wavenumber_cm1 = np.asarray(data["nu"], dtype=np.float64)
+    line_intensity = np.asarray(data["sw"], dtype=np.float64)
+    valid = np.isfinite(wavenumber_cm1) & np.isfinite(line_intensity) & (wavenumber_cm1 > 0.0) & (line_intensity > 0.0)
+    order = np.argsort(wavenumber_cm1[valid])
+    return HitranLineList(
+        species_name=config.hitran_species.name,
+        table_name=line_db.table_name,
+        wavenumber_cm1=wavenumber_cm1[valid][order],
+        line_intensity=line_intensity[valid][order],
+    )
+
+
+def plot_hitran_line_positions(
+    line_list: HitranLineList,
+    figure_path: Path,
+    *,
+    wavenumber_min_cm1: float | None = None,
+    wavenumber_max_cm1: float | None = None,
+) -> None:
+    """Plot discrete HITRAN line positions and line intensities on log-log axes."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    figure_path.parent.mkdir(parents=True, exist_ok=True)
+    positive = line_list.line_intensity[line_list.line_intensity > 0.0]
+    if positive.size == 0:
+        raise ValueError("Line list does not contain any positive intensities.")
+    ymin = max(float(np.min(positive)) * 0.5, 1.0e-40)
+
+    fig, ax = plt.subplots(figsize=(12, 6))
+    ax.vlines(line_list.wavenumber_cm1, ymin, line_list.line_intensity, color="0.2", alpha=0.45, linewidth=0.35)
+    ax.scatter(line_list.wavenumber_cm1, line_list.line_intensity, s=4.0, color="tab:blue", alpha=0.7, linewidths=0.0)
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    if wavenumber_min_cm1 is not None and wavenumber_max_cm1 is not None:
+        ax.set_xlim(float(wavenumber_min_cm1), float(wavenumber_max_cm1))
+    ax.set_xlabel("Wavenumber [cm$^{-1}$]")
+    ax.set_ylabel("Line intensity $S$ [cm$^{-1}$/ (molecule cm$^{-2}$)]")
+    ax.set_title(f"{line_list.species_name} HITRAN line positions and intensities")
+    ax.grid(True, which="both", alpha=0.25)
+    fig.tight_layout()
+    fig.savefig(figure_path, dpi=150)
+    plt.close(fig)
