@@ -194,22 +194,9 @@ Example:
 python scripts/plot_molecule_xsection.py --species H2O --temperature-k 300 --pressure-bar 1 --wn-min 2000 --wn-max 2100 --resolution 1
 python scripts/plot_molecule_attenuation.py --species H2O --temperature-k 300 --pressure-bar 1 --wn-min 2000 --wn-max 2100 --resolution 1
 python scripts/plot_molecule_transmission.py --species H2O --temperature-k 300 --pressure-bar 1 --path-length-km 1 --wn-min 2000 --wn-max 2100 --resolution 1
-python scripts/plot_molecule_overview.py --species H2O --temperature-k 300 --pressure-bar 1 --path-length-km 1 --wn-min 2000 --wn-max 2100 --resolution 1 --figure output/molecule_overview.pdf
-python scripts/plot_molecule_overview.py --species CO2 --temperature-k 300 --pressure-bar 1 --path-length-km 1 --wn-min 25 --wn-max 2500 --resolution 1 --cia-filename CO2-CO2_2024.cia --cia-pair CO2-CO2 --figure output/co2_overview_300K_1bar_1km_25_2500.pdf
-python scripts/plot_molecule_overview.py --species H2O --temperature-k 300 --pressure-bar 1 --path-length-km 1 --wn-min 25 --wn-max 2500 --resolution 1 --figure output/h2o_overview_300K_1bar_1km_25_2500.pdf
 ```
 
-## Species support
-
-Current built-in species metadata in [spectra/config.py](/home/chengcli/scix/repos/spectra/spectra/config.py):
-- `CO2`
-- `H2O`
-- `H2`
-
-Notes:
-- `H2O` uses HITRAN lines plus the MT_CKD H2O continuum wrapper
-- `CO2` uses HITRAN lines plus configured HITRAN CIA
-- `H2` currently uses HITRAN lines only in the molecular-spectrum path unless a CIA file is explicitly handled through the CIA utilities/scripts
+Species support details and overview plot examples live in [SUPPORT_SPECIES.md](/home/chengcli/scix/repos/spectra/SUPPORT_SPECIES.md).
 
 ## Caching behavior
 
