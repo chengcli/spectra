@@ -89,3 +89,17 @@ def test_spectrum_outputs_can_be_written(tmp_path: Path) -> None:
     finally:
         loaded.close()
     assert figure_path.exists()
+
+
+def test_compute_absorption_spectrum_from_cross_section_continuum() -> None:
+    spectrum = compute_absorption_spectrum_from_sources(
+        species_name="H2O",
+        wavenumber_grid_cm1=np.array([20.0, 21.0, 22.0]),
+        temperature_k=300.0,
+        pressure_pa=1.0e5,
+        line_provider=FakeLineProvider(),
+        cia_cross_section_cm2_molecule=np.array([1.0e-24, 2.0e-24, 3.0e-24]),
+    )
+
+    assert spectrum.species_name == "H2O"
+    assert np.allclose(spectrum.kappa_cia_cm1, spectrum.sigma_cia_cm2_molecule * spectrum.number_density_cm3)

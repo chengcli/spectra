@@ -55,6 +55,12 @@ _HITRAN_SPECIES_BY_NAME: dict[str, HitranSpecies] = {
         isotopologue_ids=(1, 2, 3, 4, 5, 6, 7),
         cia_filename="CO2-CO2_2024.cia",
     ),
+    "H2O": HitranSpecies(
+        name="H2O",
+        molecule_id=1,
+        isotopologue_ids=(1, 2, 3, 4, 5, 6, 7),
+        cia_filename=None,
+    ),
 }
 
 

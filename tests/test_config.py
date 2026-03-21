@@ -20,3 +20,10 @@ def test_config_derives_species_dependent_names(tmp_path) -> None:
     assert config.cia_pair == "CO2-CO2"
     assert config.cia_filename == "CO2-CO2_2024.cia"
     assert config.resolved_line_table_name().startswith("co2_lines_")
+
+
+def test_resolve_hitran_species_supports_h2o() -> None:
+    species = resolve_hitran_species("H2O")
+    assert species.name == "H2O"
+    assert species.molecule_id == 1
+    assert species.cia_filename is None

@@ -93,11 +93,11 @@ def write_transmittance_dataset(transmittance: TransmittanceSpectrum, output_pat
 
 
 def plot_transmittance_spectrum(transmittance: TransmittanceSpectrum, figure_path: Path) -> None:
-    """Plot line, CIA, and total transmittance."""
+    """Plot line, CIA/continuum, and total transmittance."""
     figure_path.parent.mkdir(parents=True, exist_ok=True)
     fig, ax = plt.subplots(figsize=(10, 6))
     ax.plot(transmittance.wavenumber_cm1, transmittance.transmittance_line, label="Line")
-    ax.plot(transmittance.wavenumber_cm1, transmittance.transmittance_cia, label="CIA")
+    ax.plot(transmittance.wavenumber_cm1, transmittance.transmittance_cia, label="CIA / Continuum")
     ax.plot(transmittance.wavenumber_cm1, transmittance.transmittance_total, label="Total", linewidth=2.0)
     ax.set_xlabel("Wavenumber [cm$^{-1}$]")
     ax.set_ylabel("Transmittance")
