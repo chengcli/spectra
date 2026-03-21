@@ -50,11 +50,13 @@ class HapiLineProvider:
         table_name: str,
         cache_dir: Path | None = None,
         diluent: dict[str, float] | None = None,
+        min_line_strength: float = 1.0e-27,
     ) -> None:
         self._hapi = _import_hapi()
         self.table_name = table_name
         self.cache_dir = cache_dir
         self.diluent = diluent or {"self": 1.0}
+        self.min_line_strength = float(min_line_strength)
         if cache_dir is not None:
             self._hapi.db_begin(str(cache_dir))
 
@@ -71,6 +73,7 @@ class HapiLineProvider:
             OmegaGrid=np.asarray(wavenumber_grid_cm1, dtype=np.float64),
             Environment={"T": float(temperature_k), "p": pressure_atm},
             Diluent=self.diluent,
+            IntensityThreshold=self.min_line_strength,
             HITRAN_units=False,
         )
         return np.asarray(coef, dtype=np.float64)
@@ -88,6 +91,7 @@ class HapiLineProvider:
             OmegaGrid=np.asarray(wavenumber_grid_cm1, dtype=np.float64),
             Environment={"T": float(temperature_k), "p": pressure_atm},
             Diluent=self.diluent,
+            IntensityThreshold=self.min_line_strength,
             HITRAN_units=True,
         )
         return np.asarray(coef, dtype=np.float64)
@@ -160,7 +164,12 @@ def load_hitran_line_list(config: RunConfig) -> HitranLineList:
     data = hapi.LOCAL_TABLE_CACHE[line_db.table_name]["data"]
     wavenumber_cm1 = np.asarray(data["nu"], dtype=np.float64)
     line_intensity = np.asarray(data["sw"], dtype=np.float64)
-    valid = np.isfinite(wavenumber_cm1) & np.isfinite(line_intensity) & (wavenumber_cm1 > 0.0) & (line_intensity > 0.0)
+    valid = (
+        np.isfinite(wavenumber_cm1)
+        & np.isfinite(line_intensity)
+        & (wavenumber_cm1 > 0.0)
+        & (line_intensity >= float(config.min_line_strength))
+    )
     order = np.argsort(wavenumber_cm1[valid])
     return HitranLineList(
         species_name=config.hitran_species.name,
@@ -176,6 +185,7 @@ def plot_hitran_line_positions(
     *,
     wavenumber_min_cm1: float | None = None,
     wavenumber_max_cm1: float | None = None,
+    min_line_strength: float = 1.0e-27,
 ) -> None:
     """Plot discrete HITRAN line positions and line intensities on log-log axes."""
     import matplotlib
@@ -184,16 +194,18 @@ def plot_hitran_line_positions(
     import matplotlib.pyplot as plt
 
     figure_path.parent.mkdir(parents=True, exist_ok=True)
-    positive = line_list.line_intensity[line_list.line_intensity > 0.0]
+    threshold = float(min_line_strength)
+    positive = line_list.line_intensity[line_list.line_intensity >= threshold]
     if positive.size == 0:
-        raise ValueError("Line list does not contain any positive intensities.")
-    ymin = max(float(np.min(positive)) * 0.5, 1.0e-40)
+        raise ValueError("Line list does not contain any intensities above the minimum threshold.")
+    ymin = threshold
 
     fig, ax = plt.subplots(figsize=(12, 6))
-    ax.vlines(line_list.wavenumber_cm1, ymin, line_list.line_intensity, color="0.2", alpha=0.45, linewidth=0.35)
+    ax.vlines(line_list.wavenumber_cm1, ymin, line_list.line_intensity, color="0.2", alpha=0.2, linewidth=0.35)
     ax.scatter(line_list.wavenumber_cm1, line_list.line_intensity, s=4.0, color="tab:blue", alpha=0.7, linewidths=0.0)
     ax.set_xscale("log")
     ax.set_yscale("log")
+    ax.set_ylim(ymin, max(float(np.max(positive)) * 1.2, ymin * 10.0))
     if wavenumber_min_cm1 is not None and wavenumber_max_cm1 is not None:
         ax.set_xlim(float(wavenumber_min_cm1), float(wavenumber_max_cm1))
     ax.set_xlabel("Wavenumber [cm$^{-1}$]")

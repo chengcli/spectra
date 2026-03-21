@@ -112,7 +112,11 @@ def compute_absorption_spectrum(
     config.ensure_directories()
     grid = band.grid()
     line_db = download_hitran_lines(config)
-    line_provider = HapiLineProvider(line_db.table_name, cache_dir=line_db.cache_dir)
+    line_provider = HapiLineProvider(
+        line_db.table_name,
+        cache_dir=line_db.cache_dir,
+        min_line_strength=config.min_line_strength,
+    )
     cia_dataset: CiaDataset | None = None
     cia_cross_section_cm2_molecule: np.ndarray | None = None
     if config.hitran_species.name == "H2O":

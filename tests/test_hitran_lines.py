@@ -1,6 +1,6 @@
 import numpy as np
 from spectra.config import RunConfig
-from spectra.hitran_lines import download_hitran_lines
+from spectra.hitran_lines import HapiLineProvider, HitranLineList, download_hitran_lines, load_hitran_line_list, plot_hitran_line_positions
 
 
 class FakeHapi:
@@ -8,6 +8,7 @@ class FakeHapi:
         self.db_dir = None
         self.calls = []
         self.storage_calls = []
+        self.absorption_calls = []
         self.LOCAL_TABLE_CACHE = {}
         self.ISO_INDEX = {"id": 0}
         self.ISO = {
@@ -28,6 +29,11 @@ class FakeHapi:
 
     def storage2cache(self, table_name):
         self.storage_calls.append(table_name)
+
+    def absorptionCoefficient_Voigt(self, **kwargs):
+        self.absorption_calls.append(kwargs)
+        grid = np.asarray(kwargs["OmegaGrid"], dtype=np.float64)
+        return grid, np.ones_like(grid)
 
 
 def test_download_hitran_lines_uses_union_bounds(monkeypatch, tmp_path) -> None:
@@ -88,7 +94,38 @@ def test_download_hitran_lines_refetches_contaminated_cache(monkeypatch, tmp_pat
     ]
 
 
-from spectra.hitran_lines import HitranLineList, plot_hitran_line_positions
+def test_load_hitran_line_list_filters_by_min_line_strength(monkeypatch, tmp_path) -> None:
+    fake = FakeHapi()
+    table_name = "co2_lines_25_2500"
+    fake.LOCAL_TABLE_CACHE[table_name] = {
+        "data": {
+            "molec_id": [2, 2, 2],
+            "nu": [30.0, 40.0, 50.0],
+            "sw": [1.0e-30, 1.0e-27, 1.0e-25],
+        }
+    }
+    monkeypatch.setattr("spectra.hitran_lines._import_hapi", lambda: fake)
+    monkeypatch.setattr(
+        "spectra.hitran_lines.download_hitran_lines",
+        lambda config: type("LineDb", (), {"table_name": table_name, "cache_dir": config.hitran_cache_dir})(),
+    )
+    config = RunConfig(output_path=tmp_path / "out.nc", hitran_cache_dir=tmp_path / "cache")
+
+    line_list = load_hitran_line_list(config)
+
+    assert np.allclose(line_list.wavenumber_cm1, [40.0, 50.0])
+    assert np.allclose(line_list.line_intensity, [1.0e-27, 1.0e-25])
+
+
+def test_hapi_line_provider_passes_min_line_strength_to_hapi(monkeypatch, tmp_path) -> None:
+    fake = FakeHapi()
+    monkeypatch.setattr("spectra.hitran_lines._import_hapi", lambda: fake)
+
+    provider = HapiLineProvider("mock", cache_dir=tmp_path, min_line_strength=1.0e-27)
+    provider.cross_section_cm2_molecule(np.array([25.0, 26.0]), temperature_k=300.0, pressure_pa=1.0e5)
+
+    assert fake.absorption_calls[-1]["IntensityThreshold"] == 1.0e-27
+    assert fake.absorption_calls[-1]["HITRAN_units"] is True
 
 
 def test_plot_hitran_line_positions_writes_png(tmp_path):
