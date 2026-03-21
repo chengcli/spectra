@@ -18,6 +18,7 @@ import xarray as xr
 from .config import SpectralBandConfig, VenusRunConfig
 from .hitran_cia import CiaDataset, download_cia_file, parse_cia_file
 from .hitran_lines import HapiLineProvider, download_hitran_lines
+from .mt_ckd_h2o import compute_mt_ckd_h2o_continuum_cross_section
 from .venus_reference import K_BOLTZMANN
 
 
@@ -53,7 +54,8 @@ def compute_absorption_spectrum_from_sources(
     temperature_k: float,
     pressure_pa: float,
     line_provider: HapiLineProvider,
-    cia_dataset: CiaDataset,
+    cia_dataset: CiaDataset | None = None,
+    cia_cross_section_cm2_molecule: np.ndarray | None = None,
 ) -> AbsorptionSpectrum:
     """Compute line, CIA, and total cross sections and absorption coefficients on one grid."""
     wavenumber_grid_cm1 = np.asarray(wavenumber_grid_cm1, dtype=np.float64)
@@ -62,17 +64,26 @@ def compute_absorption_spectrum_from_sources(
         temperature_k=temperature_k,
         pressure_pa=pressure_pa,
     )
-    cia_binary_xsec_cm5_molecule2 = cia_dataset.interpolate_to_grid(
-        temperature_k=temperature_k,
-        wavenumber_grid_cm1=wavenumber_grid_cm1,
-    )
     number_density_cm3 = number_density_cm3_from_pressure_temperature(
         pressure_pa=pressure_pa,
         temperature_k=temperature_k,
     )
-    kappa_cia_cm1 = cia_binary_xsec_cm5_molecule2 * number_density_cm3**2
     kappa_line_cm1 = sigma_line_cm2_molecule * number_density_cm3
-    sigma_cia_cm2_molecule = kappa_cia_cm1 / number_density_cm3
+    if cia_cross_section_cm2_molecule is not None:
+        sigma_cia_cm2_molecule = np.asarray(cia_cross_section_cm2_molecule, dtype=np.float64)
+        if sigma_cia_cm2_molecule.shape != wavenumber_grid_cm1.shape:
+            raise ValueError("cia_cross_section_cm2_molecule must match the wavenumber grid shape.")
+        kappa_cia_cm1 = sigma_cia_cm2_molecule * number_density_cm3
+    elif cia_dataset is not None:
+        cia_binary_xsec_cm5_molecule2 = cia_dataset.interpolate_to_grid(
+            temperature_k=temperature_k,
+            wavenumber_grid_cm1=wavenumber_grid_cm1,
+        )
+        kappa_cia_cm1 = cia_binary_xsec_cm5_molecule2 * number_density_cm3**2
+        sigma_cia_cm2_molecule = kappa_cia_cm1 / number_density_cm3
+    else:
+        sigma_cia_cm2_molecule = np.zeros_like(wavenumber_grid_cm1, dtype=np.float64)
+        kappa_cia_cm1 = np.zeros_like(wavenumber_grid_cm1, dtype=np.float64)
     return AbsorptionSpectrum(
         species_name=str(species_name).upper(),
         wavenumber_cm1=wavenumber_grid_cm1,
@@ -99,17 +110,29 @@ def compute_absorption_spectrum(
 ) -> AbsorptionSpectrum:
     """Download/load spectroscopy inputs and compute one-state absorption."""
     config.ensure_directories()
+    grid = band.grid()
     line_db = download_hitran_lines(config)
     line_provider = HapiLineProvider(line_db.table_name, cache_dir=line_db.cache_dir)
-    cia_path = download_cia_file(config)
-    cia_dataset = parse_cia_file(cia_path, config.cia_pair)
+    cia_dataset: CiaDataset | None = None
+    cia_cross_section_cm2_molecule: np.ndarray | None = None
+    if config.hitran_species.name == "H2O":
+        cia_cross_section_cm2_molecule = compute_mt_ckd_h2o_continuum_cross_section(
+            wavenumber_grid_cm1=grid,
+            temperature_k=temperature_k,
+            pressure_pa=pressure_pa,
+            h2o_vmr=1.0,
+        )
+    else:
+        cia_path = download_cia_file(config)
+        cia_dataset = parse_cia_file(cia_path, config.cia_pair)
     return compute_absorption_spectrum_from_sources(
         species_name=config.hitran_species.name,
-        wavenumber_grid_cm1=band.grid(),
+        wavenumber_grid_cm1=grid,
         temperature_k=temperature_k,
         pressure_pa=pressure_pa,
         line_provider=line_provider,
         cia_dataset=cia_dataset,
+        cia_cross_section_cm2_molecule=cia_cross_section_cm2_molecule,
     )
 
 
@@ -147,11 +170,11 @@ def write_spectrum_dataset(spectrum: AbsorptionSpectrum, output_path: Path) -> N
 
 
 def plot_absorption_spectrum(spectrum: AbsorptionSpectrum, figure_path: Path) -> None:
-    """Plot line, CIA, and total attenuation coefficients."""
+    """Plot line, CIA/continuum, and total attenuation coefficients."""
     figure_path.parent.mkdir(parents=True, exist_ok=True)
     fig, ax = plt.subplots(figsize=(10, 6))
     ax.plot(spectrum.wavenumber_cm1, spectrum.attenuation_line_m1, label="Line")
-    ax.plot(spectrum.wavenumber_cm1, spectrum.attenuation_cia_m1, label="CIA")
+    ax.plot(spectrum.wavenumber_cm1, spectrum.attenuation_cia_m1, label="CIA / Continuum")
     ax.plot(spectrum.wavenumber_cm1, spectrum.attenuation_total_m1, label="Total", linewidth=2.0)
     ax.set_yscale("log")
     ax.set_xlabel("Wavenumber [cm$^{-1}$]")
