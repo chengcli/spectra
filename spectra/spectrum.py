@@ -188,3 +188,24 @@ def plot_absorption_spectrum(spectrum: AbsorptionSpectrum, figure_path: Path) ->
     fig.tight_layout()
     fig.savefig(figure_path, dpi=150)
     plt.close(fig)
+
+
+def plot_attenuation_spectrum(spectrum: AbsorptionSpectrum, figure_path: Path) -> None:
+    """Plot line, CIA/continuum, and total attenuation coefficients."""
+    figure_path.parent.mkdir(parents=True, exist_ok=True)
+    fig, ax = plt.subplots(figsize=(10, 6))
+    ax.plot(spectrum.wavenumber_cm1, spectrum.attenuation_line_m1, label="Line")
+    ax.plot(spectrum.wavenumber_cm1, spectrum.attenuation_cia_m1, label="CIA / Continuum")
+    ax.plot(spectrum.wavenumber_cm1, spectrum.attenuation_total_m1, label="Total", linewidth=2.0)
+    ax.set_yscale("log")
+    ax.set_xlabel("Wavenumber [cm$^{-1}$]")
+    ax.set_ylabel("Attenuation coefficient [1/m]")
+    ax.set_title(
+        f"{spectrum.species_name} attenuation at T={spectrum.temperature_k:.1f} K, "
+        f"p={spectrum.pressure_pa / 1.0e5:.3f} bar"
+    )
+    ax.grid(True, alpha=0.3)
+    ax.legend()
+    fig.tight_layout()
+    fig.savefig(figure_path, dpi=150)
+    plt.close(fig)
