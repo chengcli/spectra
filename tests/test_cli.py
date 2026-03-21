@@ -8,7 +8,8 @@ def test_default_paths_are_inside_project_root() -> None:
     assert default_output_path().is_relative_to(root)
     assert default_hitran_dir().is_relative_to(root)
     assert default_output_path().name == "venus_reference.nc"
-    assert default_hitran_dir().name == "hitran_cache"
+    assert default_output_path().parent.name == "output"
+    assert default_hitran_dir().name == "hitran"
 
 
 def test_status_parser_accepts_progress_path(tmp_path) -> None:
@@ -16,3 +17,25 @@ def test_status_parser_accepts_progress_path(tmp_path) -> None:
     args = parser.parse_args(["status", "--progress", str(tmp_path / "run.progress.json")])
     assert args.command == "status"
     assert args.progress == tmp_path / "run.progress.json"
+
+
+def test_spectrum_parser_accepts_pressure_temperature_and_outputs(tmp_path) -> None:
+    parser = build_parser()
+    args = parser.parse_args(
+        [
+            "spectrum",
+            "--output",
+            str(tmp_path / "spec.nc"),
+            "--figure",
+            str(tmp_path / "spec.png"),
+            "--temperature-k",
+            "300",
+            "--pressure-bar",
+            "1",
+        ]
+    )
+    assert args.command == "spectrum"
+    assert args.output == tmp_path / "spec.nc"
+    assert args.figure == tmp_path / "spec.png"
+    assert args.temperature_k == 300.0
+    assert args.pressure_bar == 1.0

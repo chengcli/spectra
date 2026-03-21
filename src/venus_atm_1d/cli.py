@@ -9,6 +9,7 @@ from pathlib import Path
 from .config import SpectralBandConfig, VenusRunConfig
 from .pipeline import run_reference_case
 from .progress import read_progress
+from .spectrum import compute_absorption_spectrum, plot_absorption_spectrum, write_spectrum_dataset
 
 
 def project_root() -> Path:
@@ -23,7 +24,7 @@ def default_output_path() -> Path:
 
 def default_hitran_dir() -> Path:
     """Return the default HITRAN cache directory inside the project root."""
-    return project_root() / "data" / "hitran_cache"
+    return project_root() / "hitran"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -48,6 +49,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     status = subparsers.add_parser("status", help="Read a run progress file.")
     status.add_argument("--progress", type=Path, default=default_output_path().with_suffix(".progress.json"))
+
+    spectrum = subparsers.add_parser("spectrum", help="Compute and plot absorption at one pressure-temperature state.")
+    spectrum.add_argument("--output", type=Path, default=project_root() / "output" / "co2_absorption_300K_1bar.nc")
+    spectrum.add_argument("--figure", type=Path, default=project_root() / "output" / "co2_absorption_300K_1bar.png")
+    spectrum.add_argument("--hitran-dir", type=Path, default=default_hitran_dir())
+    spectrum.add_argument("--hitran-email", default=None)
+    spectrum.add_argument("--hitran-password-env", default=None)
+    spectrum.add_argument("--refresh-hitran", action="store_true")
+    spectrum.add_argument("--temperature-k", type=float, default=300.0)
+    spectrum.add_argument("--pressure-bar", type=float, default=1.0)
+    spectrum.add_argument("--wn-min", type=float, default=20.0)
+    spectrum.add_argument("--wn-max", type=float, default=2500.0)
+    spectrum.add_argument("--resolution", type=float, default=1.0)
     return parser
 
 
@@ -56,6 +70,26 @@ def main() -> None:
     args = build_parser().parse_args()
     if args.command == "status":
         print(json.dumps(read_progress(args.progress), indent=2, sort_keys=True))
+        return
+    if args.command == "spectrum":
+        band = SpectralBandConfig("single_state", args.wn_min, args.wn_max, args.resolution)
+        config = VenusRunConfig(
+            output_path=args.output,
+            hitran_cache_dir=args.hitran_dir,
+            hitran_email=args.hitran_email,
+            hitran_password_env=args.hitran_password_env,
+            refresh_hitran=args.refresh_hitran,
+            sw_band=band,
+            lw_band=band,
+        )
+        spectrum = compute_absorption_spectrum(
+            config=config,
+            band=band,
+            temperature_k=args.temperature_k,
+            pressure_pa=args.pressure_bar * 1.0e5,
+        )
+        write_spectrum_dataset(spectrum, args.output)
+        plot_absorption_spectrum(spectrum, args.figure)
         return
     config = VenusRunConfig(
         output_path=args.output,

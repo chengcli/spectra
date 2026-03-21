@@ -1,0 +1,77 @@
+from pathlib import Path
+
+import numpy as np
+import xarray as xr
+
+from venus_atm_1d.hitran_cia import CiaBlock, CiaDataset
+from venus_atm_1d.spectrum import (
+    compute_absorption_spectrum_from_sources,
+    plot_absorption_spectrum,
+    spectrum_to_dataset,
+    write_spectrum_dataset,
+)
+
+
+class FakeLineProvider:
+    def absorption_coefficient_cm1(self, wavenumber_grid_cm1, temperature_k, pressure_pa):
+        del temperature_k, pressure_pa
+        return np.full_like(wavenumber_grid_cm1, 2.0e-6, dtype=np.float64)
+
+
+def test_compute_absorption_spectrum_from_sources_includes_cia(tmp_path: Path) -> None:
+    cia = CiaDataset(
+        pair="CO2-CO2",
+        source_path=tmp_path / "mock.cia",
+        blocks=(
+            CiaBlock(
+                temperature_k=300.0,
+                wavenumber_cm1=np.array([20.0, 21.0, 22.0]),
+                cross_section_cm1_amagat2=np.array([1.0e-8, 2.0e-8, 3.0e-8]),
+            ),
+        ),
+    )
+    spectrum = compute_absorption_spectrum_from_sources(
+        wavenumber_grid_cm1=np.array([20.0, 21.0, 22.0]),
+        temperature_k=300.0,
+        pressure_pa=1.0e5,
+        line_provider=FakeLineProvider(),
+        cia_dataset=cia,
+    )
+
+    assert np.all(spectrum.kappa_line_cm1 > 0.0)
+    assert np.all(spectrum.kappa_cia_cm1 > 0.0)
+    assert np.allclose(spectrum.kappa_total_cm1, spectrum.kappa_line_cm1 + spectrum.kappa_cia_cm1)
+
+
+def test_spectrum_outputs_can_be_written(tmp_path: Path) -> None:
+    spectrum = compute_absorption_spectrum_from_sources(
+        wavenumber_grid_cm1=np.array([20.0, 21.0, 22.0]),
+        temperature_k=300.0,
+        pressure_pa=1.0e5,
+        line_provider=FakeLineProvider(),
+        cia_dataset=CiaDataset(
+            pair="CO2-CO2",
+            source_path=tmp_path / "mock.cia",
+            blocks=(
+                CiaBlock(
+                    temperature_k=300.0,
+                    wavenumber_cm1=np.array([20.0, 21.0, 22.0]),
+                    cross_section_cm1_amagat2=np.array([1.0e-8, 1.0e-8, 1.0e-8]),
+                ),
+            ),
+        ),
+    )
+    dataset = spectrum_to_dataset(spectrum)
+    assert "kappa_total_cm1" in dataset.data_vars
+
+    output_path = tmp_path / "spectrum.nc"
+    figure_path = tmp_path / "spectrum.png"
+    write_spectrum_dataset(spectrum, output_path)
+    plot_absorption_spectrum(spectrum, figure_path)
+
+    loaded = xr.load_dataset(output_path)
+    try:
+        assert np.allclose(loaded["kappa_total_cm1"].values, spectrum.kappa_total_cm1)
+    finally:
+        loaded.close()
+    assert figure_path.exists()

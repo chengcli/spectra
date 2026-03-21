@@ -12,6 +12,7 @@ authors = [
   { name = "fstlab" }
 ]
 dependencies = [
+  "matplotlib",
   "numpy",
   "xarray",
   "netCDF4",

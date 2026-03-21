@@ -68,8 +68,10 @@ def test_line_opacity_cache_is_reused(tmp_path) -> None:
 
     assert provider.calls == profile.nlayer
     assert np.allclose(first, second)
-    assert config.line_opacity_cache_path(
+    cache_path = config.line_opacity_cache_path(
         config.lw_band,
         profile.temperature_layer_k,
         profile.pressure_layer_pa,
-    ).exists()
+    )
+    assert cache_path.exists()
+    assert cache_path.parent == config.output_path.parent

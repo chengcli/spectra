@@ -91,11 +91,17 @@ class VenusRunConfig:
     def ensure_directories(self) -> None:
         self.output_path.parent.mkdir(parents=True, exist_ok=True)
         self.hitran_cache_dir.mkdir(parents=True, exist_ok=True)
+        self.absorption_cache_dir.mkdir(parents=True, exist_ok=True)
 
     @property
     def progress_path(self) -> Path:
         """Return the default progress-file path for this run."""
         return self.output_path.with_suffix(".progress.json")
+
+    @property
+    def absorption_cache_dir(self) -> Path:
+        """Return the directory used for cached absorption coefficient files."""
+        return self.output_path.parent
 
     def line_opacity_cache_path(
         self,
@@ -110,7 +116,7 @@ class VenusRunConfig:
         digest.update(np.asarray(band.grid(), dtype=np.float64).tobytes())
         digest.update(np.asarray(temperature_layer_k, dtype=np.float64).tobytes())
         digest.update(np.asarray(pressure_layer_pa, dtype=np.float64).tobytes())
-        return self.hitran_cache_dir / f"line_opacity_{band.name}_{digest.hexdigest()[:16]}.nc"
+        return self.absorption_cache_dir / f"line_opacity_{band.name}_{digest.hexdigest()[:16]}.nc"
 
 
 def ensure_path(path_like: str | Path) -> Path:
