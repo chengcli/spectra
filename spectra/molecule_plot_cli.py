@@ -347,6 +347,19 @@ def _plot_binary_cia_panel(ax, cia_dataset, *, temperature_k: float, grid_cm1: n
     _style_shared_axis(ax, xlim=xlim)
 
 
+def _plot_continuum_cross_section_panel(ax, spectrum, *, xlim: tuple[float, float]) -> None:
+    continuum = spectrum.sigma_cia_cm2_molecule
+    ax.plot(spectrum.wavenumber_cm1, _mask_nonpositive(continuum), color="tab:purple", linewidth=1.2)
+    if not _apply_positive_log_scale(ax, [continuum]):
+        ax.text(0.5, 0.5, "No positive continuum contribution on the requested grid.", ha="center", va="center", transform=ax.transAxes)
+    title = f"{spectrum.species_name} continuum contribution"
+    if spectrum.species_name.upper() == "H2O":
+        title = "H2O continuum contribution (MT_CKD)"
+    ax.set_ylabel("Continuum cross section\n[cm$^2$ / molecule]", fontsize=9)
+    ax.set_title(title, fontsize=10, loc="left")
+    _style_shared_axis(ax, xlim=xlim)
+
+
 def _plot_attenuation_panel(ax, spectrum, *, xlim: tuple[float, float], show_components: bool) -> None:
     if show_components:
         ax.plot(spectrum.wavenumber_cm1, _mask_nonpositive(spectrum.attenuation_line_m1), label="Line", linewidth=1.0)
@@ -449,7 +462,8 @@ def main_overview() -> None:
         fontsize=11,
     )
 
-    show_components = cia_dataset is not None
+    has_secondary_component = bool(np.any(np.asarray(spectrum.sigma_cia_cm2_molecule, dtype=np.float64) > 0.0))
+    show_components = has_secondary_component
     _plot_line_positions_panel(
         axes_flat[0],
         line_list,
@@ -467,12 +481,15 @@ def main_overview() -> None:
         )
         _plot_attenuation_panel(axes_flat[3], spectrum, xlim=xlim, show_components=True)
         _plot_transmittance_panel(axes_flat[4], transmittance, xlim=xlim, show_components=True)
-        axes_flat[4].set_xlabel("Wavenumber [cm$^{-1}$]", fontsize=10)
+        last_data_axis_index = 4
+    elif has_secondary_component:
+        _plot_continuum_cross_section_panel(axes_flat[2], spectrum, xlim=xlim)
+        _plot_attenuation_panel(axes_flat[3], spectrum, xlim=xlim, show_components=True)
+        _plot_transmittance_panel(axes_flat[4], transmittance, xlim=xlim, show_components=True)
         last_data_axis_index = 4
     else:
         _plot_attenuation_panel(axes_flat[2], spectrum, xlim=xlim, show_components=False)
         _plot_transmittance_panel(axes_flat[3], transmittance, xlim=xlim, show_components=False)
-        axes_flat[3].set_xlabel("Wavenumber [cm$^{-1}$]", fontsize=10)
         axes_flat[4].axis("off")
         last_data_axis_index = 3
 
