@@ -8,3 +8,10 @@ dist/
 *.egg-info/
 .venv/
 venv/
+
+# hitran
+hitran/
+
+# data
+output/
+

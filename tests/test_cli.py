@@ -39,3 +39,28 @@ def test_spectrum_parser_accepts_pressure_temperature_and_outputs(tmp_path) -> N
     assert args.figure == tmp_path / "spec.png"
     assert args.temperature_k == 300.0
     assert args.pressure_bar == 1.0
+
+
+def test_transmittance_parser_accepts_path_length_and_outputs(tmp_path) -> None:
+    parser = build_parser()
+    args = parser.parse_args(
+        [
+            "transmittance",
+            "--output",
+            str(tmp_path / "trans.nc"),
+            "--figure",
+            str(tmp_path / "trans.png"),
+            "--temperature-k",
+            "300",
+            "--pressure-bar",
+            "1",
+            "--path-length-m",
+            "1.5",
+        ]
+    )
+    assert args.command == "transmittance"
+    assert args.output == tmp_path / "trans.nc"
+    assert args.figure == tmp_path / "trans.png"
+    assert args.temperature_k == 300.0
+    assert args.pressure_bar == 1.0
+    assert args.path_length_m == 1.5

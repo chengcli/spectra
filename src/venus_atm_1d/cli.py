@@ -10,6 +10,11 @@ from .config import SpectralBandConfig, VenusRunConfig
 from .pipeline import run_reference_case
 from .progress import read_progress
 from .spectrum import compute_absorption_spectrum, plot_absorption_spectrum, write_spectrum_dataset
+from .transmittance import (
+    compute_transmittance_from_config,
+    plot_transmittance_spectrum,
+    write_transmittance_dataset,
+)
 
 
 def project_root() -> Path:
@@ -62,6 +67,20 @@ def build_parser() -> argparse.ArgumentParser:
     spectrum.add_argument("--wn-min", type=float, default=20.0)
     spectrum.add_argument("--wn-max", type=float, default=2500.0)
     spectrum.add_argument("--resolution", type=float, default=1.0)
+
+    transmittance = subparsers.add_parser("transmittance", help="Compute and plot transmittance at one pressure-temperature state.")
+    transmittance.add_argument("--output", type=Path, default=project_root() / "output" / "co2_transmittance_300K_1bar_1m.nc")
+    transmittance.add_argument("--figure", type=Path, default=project_root() / "output" / "co2_transmittance_300K_1bar_1m.png")
+    transmittance.add_argument("--hitran-dir", type=Path, default=default_hitran_dir())
+    transmittance.add_argument("--hitran-email", default=None)
+    transmittance.add_argument("--hitran-password-env", default=None)
+    transmittance.add_argument("--refresh-hitran", action="store_true")
+    transmittance.add_argument("--temperature-k", type=float, default=300.0)
+    transmittance.add_argument("--pressure-bar", type=float, default=1.0)
+    transmittance.add_argument("--path-length-m", type=float, default=1.0)
+    transmittance.add_argument("--wn-min", type=float, default=20.0)
+    transmittance.add_argument("--wn-max", type=float, default=2500.0)
+    transmittance.add_argument("--resolution", type=float, default=1.0)
     return parser
 
 
@@ -90,6 +109,27 @@ def main() -> None:
         )
         write_spectrum_dataset(spectrum, args.output)
         plot_absorption_spectrum(spectrum, args.figure)
+        return
+    if args.command == "transmittance":
+        band = SpectralBandConfig("single_state", args.wn_min, args.wn_max, args.resolution)
+        config = VenusRunConfig(
+            output_path=args.output,
+            hitran_cache_dir=args.hitran_dir,
+            hitran_email=args.hitran_email,
+            hitran_password_env=args.hitran_password_env,
+            refresh_hitran=args.refresh_hitran,
+            sw_band=band,
+            lw_band=band,
+        )
+        transmittance = compute_transmittance_from_config(
+            config=config,
+            band=band,
+            temperature_k=args.temperature_k,
+            pressure_pa=args.pressure_bar * 1.0e5,
+            path_length_m=args.path_length_m,
+        )
+        write_transmittance_dataset(transmittance, args.output)
+        plot_transmittance_spectrum(transmittance, args.figure)
         return
     config = VenusRunConfig(
         output_path=args.output,

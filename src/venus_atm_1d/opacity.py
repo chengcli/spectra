@@ -234,11 +234,11 @@ def compute_band_opacity(
 
     thickness_cm = profile.thickness_layer_m * 100.0
     for layer in range(nlayer):
-        cia_xsec = cia_dataset.interpolate_to_grid(
+        cia_binary_xsec = cia_dataset.interpolate_to_grid(
             temperature_k=float(profile.temperature_layer_k[layer]),
             wavenumber_grid_cm1=wavenumber_grid_cm1,
         )
-        kappa_cia_cm1[layer] = cia_xsec * profile.amagat_layer[layer] ** 2
+        kappa_cia_cm1[layer] = cia_binary_xsec * profile.number_density_layer_cm3[layer] ** 2
 
     if kappa_line_cm1.shape != (nlayer, nwave):
         raise ValueError("kappa_line_cm1 shape must match (nlayer, nwave)")

@@ -44,6 +44,25 @@ def test_parse_realistic_hitran_cia_header_format(tmp_path: Path) -> None:
     assert np.allclose(interp, np.array([2.0e-4, 3.0e-4]))
 
 
+def test_interpolate_uses_only_temperatures_with_spectral_coverage(tmp_path: Path) -> None:
+    path = tmp_path / "CO2-CO2_2024.cia"
+    path.write_text(
+        """            CO2-CO2   1.000000 10.00000    10 298.00 1.000e-45 -.999                            3
+    1.0000  1.000E-45
+    2.0000  2.000E-45
+    3.0000  3.000E-45
+            CO2-CO2   1.000000 10.00000    10 350.00 1.000e-45 -.999                            3
+    20.0000  9.000E-45
+    21.0000  9.000E-45
+    22.0000  9.000E-45
+""",
+        encoding="utf-8",
+    )
+    dataset = parse_cia_file(path, "CO2-CO2")
+    interp = dataset.interpolate_to_grid(300.0, np.array([2.0]))
+    assert np.allclose(interp, np.array([2.0e-45]))
+
+
 def test_find_cia_download_url_prefers_matching_link(monkeypatch) -> None:
     html = '<html><body><a href="/files/CO2-CO2_2024.cia">file</a></body></html>'
     monkeypatch.setattr("venus_atm_1d.hitran_cia._download_text", lambda _: html)

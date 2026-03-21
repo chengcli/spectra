@@ -94,7 +94,7 @@ Important defaults:
 
 ### Compute absorption at one pressure-temperature state
 
-`compute_absorption_spectrum(...)` computes line, CIA, and total absorption coefficients on a single spectral grid for one thermodynamic state.
+`compute_absorption_spectrum(...)` computes line, CIA, and total molecular cross sections on a single spectral grid for one thermodynamic state. It also includes the corresponding state-dependent absorption coefficients. The HITRAN 2024 CIA files are interpreted as binary coefficients in `cm^5 molecule^-2`.
 
 ```python
 from pathlib import Path
@@ -121,9 +121,15 @@ print(spectrum.kappa_total_cm1.shape)
 
 The returned `AbsorptionSpectrum` contains:
 - `wavenumber_cm1`
+- `sigma_line_cm2_molecule`
+- `sigma_cia_cm2_molecule`
+- `sigma_total_cm2_molecule`
 - `kappa_line_cm1`
 - `kappa_cia_cm1`
 - `kappa_total_cm1`
+- `attenuation_line_m1`
+- `attenuation_cia_m1`
+- `attenuation_total_m1`
 - `temperature_k`
 - `pressure_pa`
 
@@ -189,9 +195,15 @@ The full RT NetCDF output contains:
 - SW and LW upwelling, downwelling, and net spectral fluxes
 
 The single-state spectrum NetCDF contains:
+- `sigma_line_cm2_molecule`
+- `sigma_cia_cm2_molecule`
+- `sigma_total_cm2_molecule`
 - `kappa_line_cm1`
 - `kappa_cia_cm1`
 - `kappa_total_cm1`
+- `attenuation_line_m1`
+- `attenuation_cia_m1`
+- `attenuation_total_m1`
 
 ## Caching Behavior
 

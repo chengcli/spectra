@@ -69,6 +69,23 @@ class HapiLineProvider:
         )
         return np.asarray(coef, dtype=np.float64)
 
+    def cross_section_cm2_molecule(
+        self,
+        wavenumber_grid_cm1: np.ndarray,
+        temperature_k: float,
+        pressure_pa: float,
+    ) -> np.ndarray:
+        """Return line absorption cross section in cm^2/molecule."""
+        pressure_atm = float(pressure_pa) / 101_325.0
+        _, coef = self._hapi.absorptionCoefficient_Voigt(
+            SourceTables=self.table_name,
+            OmegaGrid=np.asarray(wavenumber_grid_cm1, dtype=np.float64),
+            Environment={"T": float(temperature_k), "p": pressure_atm},
+            Diluent=self.diluent,
+            HITRAN_units=True,
+        )
+        return np.asarray(coef, dtype=np.float64)
+
 
 def download_hitran_lines(config: VenusRunConfig) -> LineDatabase:
     """Fetch the CO2 line table for the spectral range used by the model."""

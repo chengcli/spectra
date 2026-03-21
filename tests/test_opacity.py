@@ -35,12 +35,12 @@ def test_total_opacity_is_nonnegative_and_additive(tmp_path) -> None:
             CiaBlock(
                 temperature_k=200.0,
                 wavenumber_cm1=np.array([20.0, 21.0, 22.0]),
-                cross_section_cm1_amagat2=np.array([1.0e-8, 1.0e-8, 1.0e-8]),
+                binary_cross_section_cm5_molecule2=np.array([1.0e-46, 1.0e-46, 1.0e-46]),
             ),
             CiaBlock(
                 temperature_k=800.0,
                 wavenumber_cm1=np.array([20.0, 21.0, 22.0]),
-                cross_section_cm1_amagat2=np.array([2.0e-8, 2.0e-8, 2.0e-8]),
+                binary_cross_section_cm5_molecule2=np.array([2.0e-46, 2.0e-46, 2.0e-46]),
             ),
         ),
     )

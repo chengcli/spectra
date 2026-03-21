@@ -34,7 +34,7 @@ class CiaBlock:
 
     temperature_k: float
     wavenumber_cm1: np.ndarray
-    cross_section_cm1_amagat2: np.ndarray
+    binary_cross_section_cm5_molecule2: np.ndarray
 
 
 @dataclass(frozen=True)
@@ -47,35 +47,58 @@ class CiaDataset:
 
     @property
     def temperatures_k(self) -> np.ndarray:
-        return np.array([block.temperature_k for block in self.blocks], dtype=np.float64)
+        return np.array(sorted({block.temperature_k for block in self.blocks}), dtype=np.float64)
+
+    def _spectra_by_temperature(
+        self,
+        wavenumber_grid_cm1: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Return one merged spectrum per temperature on the target grid."""
+        temperatures_k = self.temperatures_k
+        spectra = np.full((temperatures_k.size, wavenumber_grid_cm1.size), np.nan, dtype=np.float64)
+        for idx, temperature_k in enumerate(temperatures_k):
+            matching_blocks = [block for block in self.blocks if block.temperature_k == temperature_k]
+            for block in matching_blocks:
+                block_values = np.interp(
+                    wavenumber_grid_cm1,
+                    block.wavenumber_cm1,
+                    block.binary_cross_section_cm5_molecule2,
+                    left=np.nan,
+                    right=np.nan,
+                )
+                valid = ~np.isnan(block_values)
+                spectra[idx, valid] = block_values[valid]
+        return temperatures_k, spectra
 
     def interpolate_to_grid(
         self,
         temperature_k: float,
         wavenumber_grid_cm1: np.ndarray,
     ) -> np.ndarray:
-        """Interpolate CIA cross section in temperature and wavenumber."""
-        temps = self.temperatures_k
-        spectra = np.vstack(
-            [
-                np.interp(
-                    wavenumber_grid_cm1,
-                    block.wavenumber_cm1,
-                    block.cross_section_cm1_amagat2,
-                    left=0.0,
-                    right=0.0,
-                )
-                for block in self.blocks
-            ]
-        )
-        if temperature_k <= temps[0]:
-            return spectra[0]
-        if temperature_k >= temps[-1]:
-            return spectra[-1]
-        hi = int(np.searchsorted(temps, temperature_k))
-        lo = hi - 1
-        weight = (temperature_k - temps[lo]) / (temps[hi] - temps[lo])
-        return (1.0 - weight) * spectra[lo] + weight * spectra[hi]
+        """Interpolate CIA binary cross section in temperature and wavenumber."""
+        wavenumber_grid_cm1 = np.asarray(wavenumber_grid_cm1, dtype=np.float64)
+        temperatures_k, spectra = self._spectra_by_temperature(wavenumber_grid_cm1)
+        interpolated = np.zeros(wavenumber_grid_cm1.shape, dtype=np.float64)
+
+        for wave_idx in range(wavenumber_grid_cm1.size):
+            column = spectra[:, wave_idx]
+            valid = ~np.isnan(column)
+            if not np.any(valid):
+                continue
+            valid_temperatures = temperatures_k[valid]
+            valid_values = column[valid]
+            if temperature_k <= valid_temperatures[0]:
+                interpolated[wave_idx] = valid_values[0]
+                continue
+            if temperature_k >= valid_temperatures[-1]:
+                interpolated[wave_idx] = valid_values[-1]
+                continue
+            hi = int(np.searchsorted(valid_temperatures, temperature_k))
+            lo = hi - 1
+            weight = (temperature_k - valid_temperatures[lo]) / (valid_temperatures[hi] - valid_temperatures[lo])
+            interpolated[wave_idx] = (1.0 - weight) * valid_values[lo] + weight * valid_values[hi]
+
+        return interpolated
 
 
 def _download_text(url: str) -> str:
@@ -138,7 +161,7 @@ def parse_cia_file(path: Path, pair: str) -> CiaDataset:
                         CiaBlock(
                             temperature_k=current_temperature,
                             wavenumber_cm1=np.array(current_wavenumber, dtype=np.float64),
-                            cross_section_cm1_amagat2=np.array(current_cross_section, dtype=np.float64),
+                            binary_cross_section_cm5_molecule2=np.array(current_cross_section, dtype=np.float64),
                         )
                     )
                     current_wavenumber = []
@@ -165,7 +188,7 @@ def parse_cia_file(path: Path, pair: str) -> CiaDataset:
             CiaBlock(
                 temperature_k=current_temperature,
                 wavenumber_cm1=np.array(current_wavenumber, dtype=np.float64),
-                cross_section_cm1_amagat2=np.array(current_cross_section, dtype=np.float64),
+                binary_cross_section_cm5_molecule2=np.array(current_cross_section, dtype=np.float64),
             )
         )
 

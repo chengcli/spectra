@@ -13,9 +13,9 @@ from venus_atm_1d.spectrum import (
 
 
 class FakeLineProvider:
-    def absorption_coefficient_cm1(self, wavenumber_grid_cm1, temperature_k, pressure_pa):
+    def cross_section_cm2_molecule(self, wavenumber_grid_cm1, temperature_k, pressure_pa):
         del temperature_k, pressure_pa
-        return np.full_like(wavenumber_grid_cm1, 2.0e-6, dtype=np.float64)
+        return np.full_like(wavenumber_grid_cm1, 2.0e-20, dtype=np.float64)
 
 
 def test_compute_absorption_spectrum_from_sources_includes_cia(tmp_path: Path) -> None:
@@ -26,7 +26,7 @@ def test_compute_absorption_spectrum_from_sources_includes_cia(tmp_path: Path) -
             CiaBlock(
                 temperature_k=300.0,
                 wavenumber_cm1=np.array([20.0, 21.0, 22.0]),
-                cross_section_cm1_amagat2=np.array([1.0e-8, 2.0e-8, 3.0e-8]),
+                binary_cross_section_cm5_molecule2=np.array([1.0e-46, 2.0e-46, 3.0e-46]),
             ),
         ),
     )
@@ -38,9 +38,17 @@ def test_compute_absorption_spectrum_from_sources_includes_cia(tmp_path: Path) -
         cia_dataset=cia,
     )
 
-    assert np.all(spectrum.kappa_line_cm1 > 0.0)
-    assert np.all(spectrum.kappa_cia_cm1 > 0.0)
-    assert np.allclose(spectrum.kappa_total_cm1, spectrum.kappa_line_cm1 + spectrum.kappa_cia_cm1)
+    assert np.all(spectrum.sigma_line_cm2_molecule > 0.0)
+    assert np.all(spectrum.sigma_cia_cm2_molecule > 0.0)
+    assert np.allclose(
+        spectrum.sigma_total_cm2_molecule,
+        spectrum.sigma_line_cm2_molecule + spectrum.sigma_cia_cm2_molecule,
+    )
+    assert np.allclose(
+        spectrum.kappa_total_cm1,
+        spectrum.kappa_line_cm1 + spectrum.kappa_cia_cm1,
+    )
+    assert np.allclose(spectrum.attenuation_total_m1, spectrum.kappa_total_cm1 * 100.0)
 
 
 def test_spectrum_outputs_can_be_written(tmp_path: Path) -> None:
@@ -56,13 +64,15 @@ def test_spectrum_outputs_can_be_written(tmp_path: Path) -> None:
                 CiaBlock(
                     temperature_k=300.0,
                     wavenumber_cm1=np.array([20.0, 21.0, 22.0]),
-                    cross_section_cm1_amagat2=np.array([1.0e-8, 1.0e-8, 1.0e-8]),
+                    binary_cross_section_cm5_molecule2=np.array([1.0e-46, 1.0e-46, 1.0e-46]),
                 ),
             ),
         ),
     )
     dataset = spectrum_to_dataset(spectrum)
+    assert "sigma_total_cm2_molecule" in dataset.data_vars
     assert "kappa_total_cm1" in dataset.data_vars
+    assert "attenuation_total_m1" in dataset.data_vars
 
     output_path = tmp_path / "spectrum.nc"
     figure_path = tmp_path / "spectrum.png"
@@ -71,7 +81,9 @@ def test_spectrum_outputs_can_be_written(tmp_path: Path) -> None:
 
     loaded = xr.load_dataset(output_path)
     try:
+        assert np.allclose(loaded["sigma_total_cm2_molecule"].values, spectrum.sigma_total_cm2_molecule)
         assert np.allclose(loaded["kappa_total_cm1"].values, spectrum.kappa_total_cm1)
+        assert np.allclose(loaded["attenuation_total_m1"].values, spectrum.attenuation_total_m1)
     finally:
         loaded.close()
     assert figure_path.exists()
