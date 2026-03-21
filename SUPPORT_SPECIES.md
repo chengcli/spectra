@@ -11,9 +11,23 @@ Current built-in species metadata in [spectra/config.py](/home/chengcli/scix/rep
 
 - `H2O` uses HITRAN lines plus the MT_CKD H2O continuum wrapper.
 - `CO2` uses HITRAN lines plus configured HITRAN CIA.
-- `H2` uses HITRAN lines only in the molecular-spectrum path unless a CIA file is explicitly provided.
+- `H2` uses HITRAN lines plus configured HITRAN CIA (`H2-H2_2011.cia`).
 - `CH4` uses HITRAN lines plus configured HITRAN CIA (`CH4-CH4_2011.cia`).
 - `N2` uses HITRAN lines plus configured HITRAN CIA (`N2-N2_2021.cia`).
+
+## Built-in CIA Pairs
+
+The following HITRAN CIA pairs are built in and can be selected by pair name without passing `--filename`:
+- `CO2-CO2`
+- `H2-H2`
+- `CH4-CH4`
+- `N2-N2`
+- `CO2-CH4`
+- `CO2-H2`
+- `H2-He`
+- `N2-CH4`
+
+Reversed order is also accepted for binary pairs, for example `He-H2` resolves to `H2-He`.
 
 ## Overview Examples
 
