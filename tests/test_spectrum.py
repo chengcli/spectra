@@ -7,6 +7,7 @@ from spectra.hitran_cia import CiaBlock, CiaDataset
 from spectra.spectrum import (
     compute_absorption_spectrum_from_sources,
     plot_absorption_spectrum,
+    plot_attenuation_spectrum,
     spectrum_to_dataset,
     write_spectrum_dataset,
 )
@@ -80,6 +81,8 @@ def test_spectrum_outputs_can_be_written(tmp_path: Path) -> None:
     figure_path = tmp_path / "spectrum.png"
     write_spectrum_dataset(spectrum, output_path)
     plot_absorption_spectrum(spectrum, figure_path)
+    attenuation_figure_path = tmp_path / "attenuation.png"
+    plot_attenuation_spectrum(spectrum, attenuation_figure_path)
 
     loaded = xr.load_dataset(output_path)
     try:
@@ -89,6 +92,7 @@ def test_spectrum_outputs_can_be_written(tmp_path: Path) -> None:
     finally:
         loaded.close()
     assert figure_path.exists()
+    assert attenuation_figure_path.exists()
 
 
 def test_compute_absorption_spectrum_from_cross_section_continuum() -> None:

@@ -1,12 +1,18 @@
 # spectra
 
-`spectra` is a fixed-profile 1D spectroscopy and radiative-transfer workflow. It builds a reference reference atmosphere, downloads CO2 spectroscopy from HITRAN, adds CO2-CO2 CIA, computes spectral opacity on a regular wavenumber grid, runs `pydisort` for SW and LW fluxes, and writes NetCDF output.
+`spectra` is a small 1D spectroscopy and radiative-transfer library built around HITRAN line data, HITRAN CIA data, and `pydisort`.
 
-This is a diagnostic radiative-transfer tool. It does not yet iterate temperature to radiative equilibrium.
+It currently supports:
+- single-state molecular absorption cross sections, attenuation coefficients, and transmission
+- HITRAN CIA binary coefficient, attenuation, and transmission plots
+- HITRAN line-position and intensity plots
+- a fixed reference-column radiative-transfer workflow for diagnostic experiments
+
+The code is library-first: the reusable functionality lives in the `spectra` package, and the files in `scripts/` are thin wrappers around shared package helpers.
 
 ## Requirements
 
-The code expects these packages to already be available in the runtime environment:
+The runtime expects these packages to already be available:
 - `hapi`
 - `pydisort`
 - `torch`
@@ -16,29 +22,61 @@ The code expects these packages to already be available in the runtime environme
 - `netCDF4`
 - `matplotlib`
 
-Run the test suite with:
+Optional external data used by the H2O continuum path:
+- `external/MT_CKD_H2O/data/absco-ref_wv-mt-ckd.nc`
+
+Run tests with:
 
 ```bash
-PYTHONPATH=src python -m pytest
+python -m pytest
 ```
 
-## Project Layout
+## Layout
 
-- [src/spectra](/Users/fstlab/Model/scix/workspace/spectra/src/spectra): package source
-- [hitran](/Users/fstlab/Model/scix/workspace/spectra/hitran): cached HITRAN line and CIA files
-- [output](/Users/fstlab/Model/scix/workspace/spectra/output): NetCDF outputs, progress files, and cached line-opacity files
-- [tests](/Users/fstlab/Model/scix/workspace/spectra/tests): automated tests
+- [spectra](/home/chengcli/scix/repos/spectra/spectra): library code
+- [scripts](/home/chengcli/scix/repos/spectra/scripts): command-line plotting helpers
+- [hitran](/home/chengcli/scix/repos/spectra/hitran): cached HITRAN line and CIA files
+- [output](/home/chengcli/scix/repos/spectra/output): generated plots and NetCDF products
+- [tests](/home/chengcli/scix/repos/spectra/tests): automated tests
+- [external/MT_CKD_H2O](/home/chengcli/scix/repos/spectra/external/MT_CKD_H2O): fetched MT_CKD H2O continuum model data
 
-## Python API
+## Public API
 
-The package exports these main entrypoints:
+The package exports the main high-level entry points from [spectra/__init__.py](/home/chengcli/scix/repos/spectra/spectra/__init__.py):
 
 ```python
-from pathlib import Path
-
-from spectra import SpectralBandConfig, RunConfig
-from spectra import build_reference_atmosphere, compute_absorption_spectrum, run_reference_case
+from spectra import (
+    AbsorptionSpectrum,
+    AtmosphereProfile,
+    RunConfig,
+    SpectralBandConfig,
+    build_reference_atmosphere,
+    compute_absorption_spectrum,
+    run_reference_case,
+)
 ```
+
+### Core configuration objects
+
+- `RunConfig`: top-level workflow and spectroscopy configuration
+- `SpectralBandConfig`: regular wavenumber grid definition
+- `AtmosphereProfile`: reference-column geometry and thermodynamic state
+- `AbsorptionSpectrum`: single-state line, CIA/continuum, and total spectral outputs
+
+### Main library modules
+
+- [spectra/config.py](/home/chengcli/scix/repos/spectra/spectra/config.py): species metadata and runtime configuration
+- [spectra/atmosphere.py](/home/chengcli/scix/repos/spectra/spectra/atmosphere.py): reference atmosphere construction
+- [spectra/hitran_lines.py](/home/chengcli/scix/repos/spectra/spectra/hitran_lines.py): HITRAN/HAPI line download, cross sections, and line-list plots
+- [spectra/hitran_cia.py](/home/chengcli/scix/repos/spectra/spectra/hitran_cia.py): HITRAN CIA download, parsing, interpolation, and CIA plotting utilities
+- [spectra/spectrum.py](/home/chengcli/scix/repos/spectra/spectra/spectrum.py): single-state molecular absorption and plotting
+- [spectra/transmittance.py](/home/chengcli/scix/repos/spectra/spectra/transmittance.py): single-state molecular transmission
+- [spectra/pipeline.py](/home/chengcli/scix/repos/spectra/spectra/pipeline.py): reference-column workflow
+- [spectra/cia_plot_cli.py](/home/chengcli/scix/repos/spectra/spectra/cia_plot_cli.py): shared CLI helpers for CIA scripts
+- [spectra/molecule_plot_cli.py](/home/chengcli/scix/repos/spectra/spectra/molecule_plot_cli.py): shared CLI helpers for molecular scripts
+- [spectra/mt_ckd_h2o.py](/home/chengcli/scix/repos/spectra/spectra/mt_ckd_h2o.py): MT_CKD H2O continuum wrapper
+
+## Library usage
 
 ### Build the reference atmosphere
 
@@ -57,54 +95,18 @@ print(profile.temperature_level_k.shape)
 print(profile.pressure_level_pa.shape)
 ```
 
-### Run the full reference-column workflow
-
-`run_reference_case(...)` performs the full workflow:
-- build the reference profile
-- download or reuse HITRAN CO2 line data
-- download or reuse HITRAN CO2-CO2 CIA data
-- compute SW and LW opacity
-- reuse or write cached line-opacity NetCDF files
-- run `pydisort`
-- write the final NetCDF dataset
+### Compute a single-state molecular absorption spectrum
 
 ```python
 from pathlib import Path
 
-from spectra import SpectralBandConfig, RunConfig, run_reference_case
-
-config = RunConfig(
-    output_path=Path("output/reference_column.nc"),
-    hitran_cache_dir=Path("hitran"),
-    sw_band=SpectralBandConfig("sw", 2000.0, 50000.0, 1.0),
-    lw_band=SpectralBandConfig("lw", 20.0, 2500.0, 1.0),
-    nlevel=121,
-    top_altitude_m=120_000.0,
-)
-
-dataset = run_reference_case(config)
-print(dataset)
-```
-
-Important defaults:
-- default spectral resolution is `1 cm^-1`
-- default line-opacity worker count is `6`
-- cached line-opacity files are written into the same directory as `output_path`
-- run progress is written to `output_path.with_suffix(".progress.json")`
-
-### Compute absorption at one pressure-temperature state
-
-`compute_absorption_spectrum(...)` computes line, CIA, and total molecular cross sections on a single spectral grid for one thermodynamic state. It also includes the corresponding state-dependent absorption coefficients. The HITRAN 2024 CIA files are interpreted as binary coefficients in `cm^5 molecule^-2`.
-
-```python
-from pathlib import Path
-
-from spectra import SpectralBandConfig, RunConfig, compute_absorption_spectrum
+from spectra import RunConfig, SpectralBandConfig, compute_absorption_spectrum
 
 band = SpectralBandConfig("single_state", 20.0, 2500.0, 1.0)
 config = RunConfig(
-    output_path=Path("output/co2_absorption_300K_1bar.nc"),
+    output_path=Path("output/h2o_absorption_300K_1bar.nc"),
     hitran_cache_dir=Path("hitran"),
+    species_name="H2O",
     sw_band=band,
     lw_band=band,
 )
@@ -116,11 +118,11 @@ spectrum = compute_absorption_spectrum(
     pressure_pa=1.0e5,
 )
 
-print(spectrum.kappa_total_cm1.shape)
+print(spectrum.sigma_total_cm2_molecule.shape)
+print(spectrum.attenuation_total_m1.shape)
 ```
 
-The returned `AbsorptionSpectrum` contains:
-- `wavenumber_cm1`
+The returned `AbsorptionSpectrum` includes:
 - `sigma_line_cm2_molecule`
 - `sigma_cia_cm2_molecule`
 - `sigma_total_cm2_molecule`
@@ -130,90 +132,89 @@ The returned `AbsorptionSpectrum` contains:
 - `attenuation_line_m1`
 - `attenuation_cia_m1`
 - `attenuation_total_m1`
-- `temperature_k`
-- `pressure_pa`
 
-## CLI Usage
+### Run the reference-column workflow
 
-The package provides a CLI through `python -m spectra.cli`.
+```python
+from pathlib import Path
 
-### Full RT run
+from spectra import RunConfig, SpectralBandConfig, run_reference_case
 
-```bash
-PYTHONPATH=src python -m spectra.cli run
+config = RunConfig(
+    output_path=Path("output/reference_column.nc"),
+    hitran_cache_dir=Path("hitran"),
+    sw_band=SpectralBandConfig("sw", 2000.0, 50000.0, 1.0),
+    lw_band=SpectralBandConfig("lw", 20.0, 2500.0, 1.0),
+)
+
+dataset = run_reference_case(config)
+print(dataset)
 ```
 
-Default paths:
-- output NetCDF: `output/reference_column.nc`
-- progress JSON: `output/reference_column.progress.json`
-- HITRAN cache: `hitran/`
+## Command-line interfaces
 
-Example with a small spectral smoke test:
+### Package CLI
 
-```bash
-PYTHONPATH=src python -m spectra.cli run \
-  --output output/smoke.nc \
-  --sw-min 2000 \
-  --sw-max 2002 \
-  --lw-min 20 \
-  --lw-max 22 \
-  --resolution 1 \
-  --nlevel 5 \
-  --top-altitude-m 4000
-```
-
-### Check run progress
+The package exposes [spectra/cli.py](/home/chengcli/scix/repos/spectra/spectra/cli.py):
 
 ```bash
-PYTHONPATH=src python -m spectra.cli status \
-  --progress output/reference_column.progress.json
-```
-
-### Compute and plot a single-state absorption spectrum
-
-This computes CO2 line absorption, CO2-CO2 CIA, and total absorption, then writes both NetCDF and PNG output.
-
-```bash
-PYTHONPATH=src python -m spectra.cli spectrum \
-  --temperature-k 300 \
-  --pressure-bar 1 \
-  --wn-min 20 \
-  --wn-max 2500 \
-  --resolution 1
+python -m spectra.cli run
+python -m spectra.cli spectrum --species H2O --temperature-k 300 --pressure-bar 1 --wn-min 20 --wn-max 40000 --resolution 1
+python -m spectra.cli transmittance --species H2O --temperature-k 300 --pressure-bar 1 --path-length-m 1 --wn-min 2000 --wn-max 2100 --resolution 0.01
 ```
 
 Default outputs:
-- `output/co2_absorption_300K_1bar.nc`
-- `output/co2_absorption_300K_1bar.png`
+- reference-column NetCDF: `output/reference_column.nc`
+- progress file: `output/reference_column.progress.json`
 
-## Output Files
+### CIA plotting scripts
 
-The full RT NetCDF output contains:
-- reference temperature and pressure profiles
-- SW and LW line, CIA, and total absorption coefficients
-- SW and LW optical depths
-- SW and LW upwelling, downwelling, and net spectral fluxes
+- [plot_cia_binary.py](/home/chengcli/scix/repos/spectra/scripts/plot_cia_binary.py): binary CIA coefficient in `cm^5 / molecule^2`
+- [plot_cia_attenuation.py](/home/chengcli/scix/repos/spectra/scripts/plot_cia_attenuation.py): CIA attenuation in `1/m`
+- [plot_cia_transmission.py](/home/chengcli/scix/repos/spectra/scripts/plot_cia_transmission.py): CIA transmission over a fixed path length
 
-The single-state spectrum NetCDF contains:
-- `sigma_line_cm2_molecule`
-- `sigma_cia_cm2_molecule`
-- `sigma_total_cm2_molecule`
-- `kappa_line_cm1`
-- `kappa_cia_cm1`
-- `kappa_total_cm1`
-- `attenuation_line_m1`
-- `attenuation_cia_m1`
-- `attenuation_total_m1`
+Example:
 
-## Caching Behavior
+```bash
+python scripts/plot_cia_binary.py --filename H2-H2_2011.cia --pair H2-H2 --temperature-k 300 --wn-min 20 --wn-max 10000 --resolution 1
+python scripts/plot_cia_attenuation.py --filename H2-H2_2011.cia --pair H2-H2 --temperature-k 300 --pressure-bar 1 --wn-min 20 --wn-max 10000 --resolution 1
+python scripts/plot_cia_transmission.py --filename H2-H2_2011.cia --pair H2-H2 --temperature-k 300 --pressure-bar 1 --path-length-km 1 --wn-min 20 --wn-max 10000 --resolution 1
+```
 
-- HITRAN line tables and CIA files are cached under [hitran](/Users/fstlab/Model/scix/workspace/spectra/hitran)
-- computed line-opacity caches are written under [output](/Users/fstlab/Model/scix/workspace/spectra/output)
-- line-opacity cache filenames are keyed by band grid and layer `T/P` state
-- rerunning the same case reuses cached line opacity instead of recomputing it
+### Molecular plotting scripts
 
-## Example Generated Files
+- [plot_molecule_xsection.py](/home/chengcli/scix/repos/spectra/scripts/plot_molecule_xsection.py): total molecular absorption cross section in `cm^2 / molecule`
+- [plot_molecule_attenuation.py](/home/chengcli/scix/repos/spectra/scripts/plot_molecule_attenuation.py): total molecular attenuation in `1/m`
+- [plot_molecule_transmission.py](/home/chengcli/scix/repos/spectra/scripts/plot_molecule_transmission.py): total molecular transmission over a fixed path length
 
-The repository currently includes a live-generated single-state example:
-- [output/co2_absorption_300K_1bar.nc](/Users/fstlab/Model/scix/workspace/spectra/output/co2_absorption_300K_1bar.nc)
-- [output/co2_absorption_300K_1bar.png](/Users/fstlab/Model/scix/workspace/spectra/output/co2_absorption_300K_1bar.png)
+Example:
+
+```bash
+python scripts/plot_molecule_xsection.py --species H2O --temperature-k 300 --pressure-bar 1 --wn-min 2000 --wn-max 2100 --resolution 1
+python scripts/plot_molecule_attenuation.py --species H2O --temperature-k 300 --pressure-bar 1 --wn-min 2000 --wn-max 2100 --resolution 1
+python scripts/plot_molecule_transmission.py --species H2O --temperature-k 300 --pressure-bar 1 --path-length-km 1 --wn-min 2000 --wn-max 2100 --resolution 1
+```
+
+## Species support
+
+Current built-in species metadata in [spectra/config.py](/home/chengcli/scix/repos/spectra/spectra/config.py):
+- `CO2`
+- `H2O`
+- `H2`
+
+Notes:
+- `H2O` uses HITRAN lines plus the MT_CKD H2O continuum wrapper
+- `CO2` uses HITRAN lines plus configured HITRAN CIA
+- `H2` currently uses HITRAN lines only in the molecular-spectrum path unless a CIA file is explicitly handled through the CIA utilities/scripts
+
+## Caching behavior
+
+- HITRAN line and CIA files are cached in [hitran](/home/chengcli/scix/repos/spectra/hitran)
+- computed line-opacity caches are written next to the configured output path
+- rerunning the same band/species/state reuses cached HITRAN tables when available
+
+## Notes
+
+- The reference-column atmosphere is still a fixed diagnostic profile, not a self-consistent equilibrium model.
+- The molecular scripts and package API are the preferred surface for single-state spectroscopy work.
+- The files in `scripts/` are intentionally thin wrappers; if you need new behavior, prefer adding it to the `spectra` package and keeping the scripts small.
