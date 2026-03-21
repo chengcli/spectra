@@ -196,6 +196,7 @@ python scripts/plot_molecule_attenuation.py --species H2O --temperature-k 300 --
 python scripts/plot_molecule_transmission.py --species H2O --temperature-k 300 --pressure-bar 1 --path-length-km 1 --wn-min 2000 --wn-max 2100 --resolution 1
 python scripts/plot_molecule_overview.py --species H2O --temperature-k 300 --pressure-bar 1 --path-length-km 1 --wn-min 2000 --wn-max 2100 --resolution 1 --figure output/molecule_overview.pdf
 python scripts/plot_molecule_overview.py --species CO2 --temperature-k 300 --pressure-bar 1 --path-length-km 1 --wn-min 25 --wn-max 2500 --resolution 1 --cia-filename CO2-CO2_2024.cia --cia-pair CO2-CO2 --figure output/co2_overview_300K_1bar_1km_25_2500.pdf
+python scripts/plot_molecule_overview.py --species H2O --temperature-k 300 --pressure-bar 1 --path-length-km 1 --wn-min 25 --wn-max 2500 --resolution 1 --figure output/h2o_overview_300K_1bar_1km_25_2500.pdf
 ```
 
 ## Species support
