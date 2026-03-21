@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
+from multiprocessing import get_context
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +12,7 @@ import xarray as xr
 
 from .config import SpectralBandConfig, VenusRunConfig
 from .hitran_cia import CiaDataset
+from .hitran_lines import HapiLineProvider
 from .venus_reference import AtmosphereProfile
 
 
@@ -40,7 +43,43 @@ class LineProviderProtocol:
         raise NotImplementedError
 
 
+_WORKER_PROVIDER: HapiLineProvider | None = None
+
+
+def _init_line_opacity_worker(
+    table_name: str,
+    cache_dir: str | None,
+    diluent: dict[str, float],
+) -> None:
+    """Initialize one worker-local HAPI provider."""
+    global _WORKER_PROVIDER
+    _WORKER_PROVIDER = HapiLineProvider(
+        table_name=table_name,
+        cache_dir=Path(cache_dir) if cache_dir is not None else None,
+        diluent=diluent,
+    )
+
+
+def _compute_line_opacity_for_layer(
+    layer_index: int,
+    wavenumber_grid_cm1: np.ndarray,
+    temperature_k: float,
+    pressure_pa: float,
+) -> tuple[int, np.ndarray]:
+    """Compute line opacity for a single layer inside a worker process."""
+    if _WORKER_PROVIDER is None:
+        raise RuntimeError("Line-opacity worker provider is not initialized.")
+    coef = _WORKER_PROVIDER.absorption_coefficient_cm1(
+        wavenumber_grid_cm1=wavenumber_grid_cm1,
+        temperature_k=temperature_k,
+        pressure_pa=pressure_pa,
+    )
+    return layer_index, coef
+
+
 def compute_line_opacity(
+    config: VenusRunConfig,
+    band: SpectralBandConfig,
     profile: AtmosphereProfile,
     wavenumber_grid_cm1: np.ndarray,
     line_provider: LineProviderProtocol,
@@ -49,12 +88,45 @@ def compute_line_opacity(
     nlayer = profile.nlayer
     nwave = int(wavenumber_grid_cm1.size)
     kappa_line_cm1 = np.zeros((nlayer, nwave), dtype=np.float64)
-    for layer in range(nlayer):
-        kappa_line_cm1[layer] = line_provider.absorption_coefficient_cm1(
-            wavenumber_grid_cm1=wavenumber_grid_cm1,
-            temperature_k=float(profile.temperature_layer_k[layer]),
-            pressure_pa=float(profile.pressure_layer_pa[layer]),
-        )
+
+    use_parallel = (
+        config.line_opacity_workers > 1
+        and isinstance(line_provider, HapiLineProvider)
+        and line_provider.cache_dir is not None
+        and nlayer > 1
+    )
+    if not use_parallel:
+        for layer in range(nlayer):
+            kappa_line_cm1[layer] = line_provider.absorption_coefficient_cm1(
+                wavenumber_grid_cm1=wavenumber_grid_cm1,
+                temperature_k=float(profile.temperature_layer_k[layer]),
+                pressure_pa=float(profile.pressure_layer_pa[layer]),
+            )
+        return kappa_line_cm1
+
+    with ProcessPoolExecutor(
+        max_workers=min(config.line_opacity_workers, nlayer),
+        mp_context=get_context("spawn"),
+        initializer=_init_line_opacity_worker,
+        initargs=(
+            line_provider.table_name,
+            str(line_provider.cache_dir),
+            dict(line_provider.diluent),
+        ),
+    ) as executor:
+        futures = [
+            executor.submit(
+                _compute_line_opacity_for_layer,
+                layer,
+                np.asarray(wavenumber_grid_cm1, dtype=np.float64),
+                float(profile.temperature_layer_k[layer]),
+                float(profile.pressure_layer_pa[layer]),
+            )
+            for layer in range(nlayer)
+        ]
+        for future in futures:
+            layer_index, coef = future.result()
+            kappa_line_cm1[layer_index] = coef
     return kappa_line_cm1
 
 
@@ -109,7 +181,7 @@ def get_or_compute_line_opacity(
     )
     if cache_path.exists():
         return load_line_opacity_cache(cache_path)
-    kappa_line_cm1 = compute_line_opacity(profile, band.grid(), line_provider)
+    kappa_line_cm1 = compute_line_opacity(config, band, profile, band.grid(), line_provider)
     write_line_opacity_cache(cache_path, band, profile, line_provider, kappa_line_cm1)
     return kappa_line_cm1
 

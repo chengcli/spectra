@@ -18,7 +18,7 @@ def run_reference_case(config: VenusRunConfig) -> xr.Dataset:
     config.ensure_directories()
     profile = build_reference_profile(config)
     line_db = download_hitran_lines(config)
-    line_provider = HapiLineProvider(line_db.table_name)
+    line_provider = HapiLineProvider(line_db.table_name, cache_dir=line_db.cache_dir)
 
     cia_path = download_cia_file(config)
     cia_dataset = parse_cia_file(cia_path, config.cia_pair)

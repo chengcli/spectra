@@ -8,6 +8,8 @@ from venus_atm_1d.venus_reference import build_reference_profile
 
 class FakeLineProvider:
     table_name = "fake_lines"
+    cache_dir = None
+    diluent = {"self": 1.0}
 
     def __init__(self) -> None:
         self.calls = 0

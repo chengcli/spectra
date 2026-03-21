@@ -9,19 +9,35 @@ from .config import SpectralBandConfig, VenusRunConfig
 from .pipeline import run_reference_case
 
 
+def project_root() -> Path:
+    """Return the repository root."""
+    return Path(__file__).resolve().parents[2]
+
+
+def default_output_path() -> Path:
+    """Return the default NetCDF output path inside the project root."""
+    return project_root() / "output" / "venus_reference.nc"
+
+
+def default_hitran_dir() -> Path:
+    """Return the default HITRAN cache directory inside the project root."""
+    return project_root() / "data" / "hitran_cache"
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create the CLI parser."""
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     run = subparsers.add_parser("run", help="Run the Venus 1D reference-column workflow.")
-    run.add_argument("--output", required=True, type=Path)
-    run.add_argument("--hitran-dir", required=True, type=Path)
+    run.add_argument("--output", type=Path, default=default_output_path())
+    run.add_argument("--hitran-dir", type=Path, default=default_hitran_dir())
     run.add_argument("--hitran-email", default=None)
     run.add_argument("--hitran-password-env", default=None)
     run.add_argument("--refresh-hitran", action="store_true")
     run.add_argument("--nlevel", type=int, default=121)
     run.add_argument("--top-altitude-m", type=float, default=120_000.0)
+    run.add_argument("--line-opacity-workers", type=int, default=6)
     run.add_argument("--sw-min", type=float, default=2000.0)
     run.add_argument("--sw-max", type=float, default=50_000.0)
     run.add_argument("--lw-min", type=float, default=20.0)
@@ -41,6 +57,7 @@ def main() -> None:
         refresh_hitran=args.refresh_hitran,
         nlevel=args.nlevel,
         top_altitude_m=args.top_altitude_m,
+        line_opacity_workers=args.line_opacity_workers,
         sw_band=SpectralBandConfig("sw", args.sw_min, args.sw_max, args.resolution),
         lw_band=SpectralBandConfig("lw", args.lw_min, args.lw_max, args.resolution),
     )

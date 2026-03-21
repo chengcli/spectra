@@ -39,10 +39,18 @@ class LineDatabase:
 class HapiLineProvider:
     """Compute line absorption coefficients from a cached HAPI table."""
 
-    def __init__(self, table_name: str, diluent: dict[str, float] | None = None) -> None:
+    def __init__(
+        self,
+        table_name: str,
+        cache_dir: Path | None = None,
+        diluent: dict[str, float] | None = None,
+    ) -> None:
         self._hapi = _import_hapi()
         self.table_name = table_name
+        self.cache_dir = cache_dir
         self.diluent = diluent or {"self": 1.0}
+        if cache_dir is not None:
+            self._hapi.db_begin(str(cache_dir))
 
     def absorption_coefficient_cm1(
         self,

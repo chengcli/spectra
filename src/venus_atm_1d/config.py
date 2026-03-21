@@ -61,6 +61,7 @@ class VenusRunConfig:
     lw_surface_albedo: float = 0.0
     lw_surface_emissivity: float = 1.0
     disort_streams: int = 8
+    line_opacity_workers: int = 6
     molecule_id: int = 2
     isotopologue_ids: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 7)
     line_table_name: str = "co2_lines"

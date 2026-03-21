@@ -12,9 +12,7 @@ A 1D Venus reference-column workflow that:
 
 ```bash
 PYTHONPATH=src python -m pytest
-PYTHONPATH=src python -m venus_atm_1d.cli run \
-  --output output/venus_reference.nc \
-  --hitran-dir output/hitran_cache
+PYTHONPATH=src python -m venus_atm_1d.cli run
 ```
 
 ## Notes
@@ -22,3 +20,6 @@ PYTHONPATH=src python -m venus_atm_1d.cli run \
 - The current implementation is a fixed-profile diagnostic RT workflow, not an iterated radiative-equilibrium solver.
 - The default spectral spacing is `1 cm^-1` in both SW and LW.
 - `pydisort`, `torch`, and `hapi` must already be available in the runtime environment.
+- Default output path: `output/venus_reference.nc` inside the project root.
+- Default HITRAN cache path: `data/hitran_cache` inside the project root.
+- The line-opacity stage uses 6 worker processes by default on this machine.
