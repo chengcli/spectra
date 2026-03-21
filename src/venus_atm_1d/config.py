@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import hashlib
 from pathlib import Path
-from typing import Iterable
 
 import numpy as np
 
@@ -27,6 +26,46 @@ class SpectralBandConfig:
         if count < 0:
             raise ValueError("wavenumber_max_cm1 must be >= wavenumber_min_cm1")
         return self.wavenumber_min_cm1 + np.arange(count + 1, dtype=np.float64) * self.resolution_cm1
+
+
+@dataclass(frozen=True)
+class HitranSpecies:
+    """Resolved HITRAN metadata for one molecular species."""
+
+    name: str
+    molecule_id: int
+    isotopologue_ids: tuple[int, ...]
+    cia_filename: str | None = None
+
+    @property
+    def line_table_prefix(self) -> str:
+        """Return the cache prefix used for the species line table."""
+        return f"{self.name.lower()}_lines"
+
+    @property
+    def cia_pair(self) -> str:
+        """Return the self-broadening CIA pair name."""
+        return f"{self.name}-{self.name}"
+
+
+_HITRAN_SPECIES_BY_NAME: dict[str, HitranSpecies] = {
+    "CO2": HitranSpecies(
+        name="CO2",
+        molecule_id=2,
+        isotopologue_ids=(1, 2, 3, 4, 5, 6, 7),
+        cia_filename="CO2-CO2_2024.cia",
+    ),
+}
+
+
+def resolve_hitran_species(name: str) -> HitranSpecies:
+    """Resolve a supported HITRAN species by name."""
+    key = str(name).upper()
+    try:
+        return _HITRAN_SPECIES_BY_NAME[key]
+    except KeyError as exc:
+        supported = ", ".join(sorted(_HITRAN_SPECIES_BY_NAME))
+        raise ValueError(f"Unsupported species {name!r}. Supported species: {supported}.") from exc
 
 
 @dataclass(frozen=True)
@@ -62,19 +101,43 @@ class VenusRunConfig:
     lw_surface_emissivity: float = 1.0
     disort_streams: int = 8
     line_opacity_workers: int = 6
-    molecule_id: int = 2
-    isotopologue_ids: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 7)
-    line_table_name: str = "co2_lines"
-    cia_pair: str = "CO2-CO2"
-    cia_filename: str = "CO2-CO2_2024.cia"
+    species_name: str = "CO2"
+    isotopologue_ids: tuple[int, ...] | None = None
     cia_index_url: str = "https://hitran.org/cia/"
-    hitran_email: str | None = None
-    hitran_password_env: str | None = None
     refresh_hitran: bool = False
 
     @property
     def spectral_bands(self) -> tuple[SpectralBandConfig, SpectralBandConfig]:
         return (self.sw_band, self.lw_band)
+
+    @property
+    def hitran_species(self) -> HitranSpecies:
+        """Return the resolved HITRAN species metadata."""
+        return resolve_hitran_species(self.species_name)
+
+    @property
+    def molecule_id(self) -> int:
+        """Return the HITRAN molecule id for the selected species."""
+        return self.hitran_species.molecule_id
+
+    @property
+    def cia_pair(self) -> str:
+        """Return the configured self-CIA pair name."""
+        return self.hitran_species.cia_pair
+
+    @property
+    def cia_filename(self) -> str:
+        """Return the configured CIA filename for the selected species."""
+        cia_filename = self.hitran_species.cia_filename
+        if cia_filename is None:
+            raise ValueError(f"No CIA file is configured for species {self.hitran_species.name}.")
+        return cia_filename
+
+    def resolved_isotopologue_ids(self) -> tuple[int, ...]:
+        """Return the active local isotopologue ids for the selected species."""
+        if self.isotopologue_ids is None:
+            return self.hitran_species.isotopologue_ids
+        return tuple(int(value) for value in self.isotopologue_ids)
 
     def spectral_union_bounds(self) -> tuple[float, float]:
         mins = [band.wavenumber_min_cm1 for band in self.spectral_bands]
@@ -86,7 +149,7 @@ class VenusRunConfig:
         lower, upper = self.spectral_union_bounds()
         lower_tag = str(int(round(lower)))
         upper_tag = str(int(round(upper)))
-        return f"{self.line_table_name}_{lower_tag}_{upper_tag}"
+        return f"{self.hitran_species.line_table_prefix}_{lower_tag}_{upper_tag}"
 
     def ensure_directories(self) -> None:
         self.output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -117,15 +180,3 @@ class VenusRunConfig:
         digest.update(np.asarray(temperature_layer_k, dtype=np.float64).tobytes())
         digest.update(np.asarray(pressure_layer_pa, dtype=np.float64).tobytes())
         return self.absorption_cache_dir / f"line_opacity_{band.name}_{digest.hexdigest()[:16]}.nc"
-
-
-def ensure_path(path_like: str | Path) -> Path:
-    """Normalize a string or path-like object into a resolved Path."""
-    return Path(path_like).expanduser().resolve()
-
-
-def coerce_isotopologue_ids(values: Iterable[int] | None) -> tuple[int, ...]:
-    """Normalize isotopologue ids into a tuple of integers."""
-    if values is None:
-        return (1, 2, 3, 4, 5, 6, 7)
-    return tuple(int(v) for v in values)

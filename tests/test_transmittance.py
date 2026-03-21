@@ -14,6 +14,7 @@ from venus_atm_1d.transmittance import (
 
 def make_spectrum() -> AbsorptionSpectrum:
     return AbsorptionSpectrum(
+        species_name="CO2",
         wavenumber_cm1=np.array([2000.0, 2001.0, 2002.0]),
         sigma_line_cm2_molecule=np.array([1.0e-20, 2.0e-20, 3.0e-20]),
         sigma_cia_cm2_molecule=np.array([1.0e-24, 1.0e-24, 1.0e-24]),

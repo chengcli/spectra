@@ -32,6 +32,8 @@ def test_spectrum_parser_accepts_pressure_temperature_and_outputs(tmp_path) -> N
             "300",
             "--pressure-bar",
             "1",
+            "--species",
+            "co2",
         ]
     )
     assert args.command == "spectrum"
@@ -39,6 +41,7 @@ def test_spectrum_parser_accepts_pressure_temperature_and_outputs(tmp_path) -> N
     assert args.figure == tmp_path / "spec.png"
     assert args.temperature_k == 300.0
     assert args.pressure_bar == 1.0
+    assert args.species == "co2"
 
 
 def test_transmittance_parser_accepts_path_length_and_outputs(tmp_path) -> None:
@@ -56,6 +59,8 @@ def test_transmittance_parser_accepts_path_length_and_outputs(tmp_path) -> None:
             "1",
             "--path-length-m",
             "1.5",
+            "--species",
+            "CO2",
         ]
     )
     assert args.command == "transmittance"
@@ -64,3 +69,4 @@ def test_transmittance_parser_accepts_path_length_and_outputs(tmp_path) -> None:
     assert args.temperature_k == 300.0
     assert args.pressure_bar == 1.0
     assert args.path_length_m == 1.5
+    assert args.species == "CO2"

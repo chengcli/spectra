@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib
-import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,13 +16,6 @@ def _import_hapi():
         return importlib.import_module("hapi")
     except ImportError as exc:  # pragma: no cover - depends on environment
         raise RuntimeError("HAPI is required for HITRAN line downloads.") from exc
-
-
-def resolve_hitran_password(config: VenusRunConfig) -> str | None:
-    """Resolve the configured HITRAN password environment variable."""
-    if not config.hitran_password_env:
-        return None
-    return os.environ.get(config.hitran_password_env)
 
 
 @dataclass(frozen=True)
@@ -91,7 +83,7 @@ def _resolve_global_isotopologue_ids(hapi, config: VenusRunConfig) -> tuple[int,
     """Translate molecule-local isotope numbers to HITRAN global isotope ids."""
     iso_index = hapi.ISO_INDEX["id"]
     global_ids: list[int] = []
-    for local_iso_id in config.isotopologue_ids:
+    for local_iso_id in config.resolved_isotopologue_ids():
         try:
             global_ids.append(int(hapi.ISO[(config.molecule_id, int(local_iso_id))][iso_index]))
         except KeyError as exc:
@@ -116,7 +108,7 @@ def _cache_matches_requested_molecule(hapi, table_name: str, molecule_id: int) -
 
 
 def download_hitran_lines(config: VenusRunConfig) -> LineDatabase:
-    """Fetch the CO2 line table for the spectral range used by the model."""
+    """Fetch the configured species line table for the spectral range used by the model."""
     config.ensure_directories()
     hapi = _import_hapi()
     bounds_min, bounds_max = config.spectral_union_bounds()

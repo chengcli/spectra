@@ -25,6 +25,7 @@ from .venus_reference import K_BOLTZMANN
 class AbsorptionSpectrum:
     """Single-state molecular cross sections and absorption coefficients."""
 
+    species_name: str
     wavenumber_cm1: np.ndarray
     sigma_line_cm2_molecule: np.ndarray
     sigma_cia_cm2_molecule: np.ndarray
@@ -47,6 +48,7 @@ def number_density_cm3_from_pressure_temperature(pressure_pa: float, temperature
 
 def compute_absorption_spectrum_from_sources(
     *,
+    species_name: str = "CO2",
     wavenumber_grid_cm1: np.ndarray,
     temperature_k: float,
     pressure_pa: float,
@@ -72,6 +74,7 @@ def compute_absorption_spectrum_from_sources(
     kappa_line_cm1 = sigma_line_cm2_molecule * number_density_cm3
     sigma_cia_cm2_molecule = kappa_cia_cm1 / number_density_cm3
     return AbsorptionSpectrum(
+        species_name=str(species_name).upper(),
         wavenumber_cm1=wavenumber_grid_cm1,
         sigma_line_cm2_molecule=np.asarray(sigma_line_cm2_molecule, dtype=np.float64),
         sigma_cia_cm2_molecule=np.asarray(sigma_cia_cm2_molecule, dtype=np.float64),
@@ -101,6 +104,7 @@ def compute_absorption_spectrum(
     cia_path = download_cia_file(config)
     cia_dataset = parse_cia_file(cia_path, config.cia_pair)
     return compute_absorption_spectrum_from_sources(
+        species_name=config.hitran_species.name,
         wavenumber_grid_cm1=band.grid(),
         temperature_k=temperature_k,
         pressure_pa=pressure_pa,
@@ -125,6 +129,7 @@ def spectrum_to_dataset(spectrum: AbsorptionSpectrum) -> xr.Dataset:
             "attenuation_total_m1": ("wavenumber_cm1", spectrum.attenuation_total_m1),
         },
         attrs={
+            "species_name": spectrum.species_name,
             "temperature_k": spectrum.temperature_k,
             "pressure_pa": spectrum.pressure_pa,
             "pressure_bar": spectrum.pressure_pa / 1.0e5,
@@ -152,7 +157,7 @@ def plot_absorption_spectrum(spectrum: AbsorptionSpectrum, figure_path: Path) ->
     ax.set_xlabel("Wavenumber [cm$^{-1}$]")
     ax.set_ylabel("Attenuation coefficient [m$^{-1}$]")
     ax.set_title(
-        f"CO2 absorption at T={spectrum.temperature_k:.1f} K, "
+        f"{spectrum.species_name} absorption at T={spectrum.temperature_k:.1f} K, "
         f"p={spectrum.pressure_pa / 1.0e5:.3f} bar"
     )
     ax.grid(True, alpha=0.3)

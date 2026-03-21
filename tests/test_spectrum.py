@@ -49,6 +49,7 @@ def test_compute_absorption_spectrum_from_sources_includes_cia(tmp_path: Path) -
         spectrum.kappa_line_cm1 + spectrum.kappa_cia_cm1,
     )
     assert np.allclose(spectrum.attenuation_total_m1, spectrum.kappa_total_cm1 * 100.0)
+    assert spectrum.species_name == "CO2"
 
 
 def test_spectrum_outputs_can_be_written(tmp_path: Path) -> None:
@@ -73,6 +74,7 @@ def test_spectrum_outputs_can_be_written(tmp_path: Path) -> None:
     assert "sigma_total_cm2_molecule" in dataset.data_vars
     assert "kappa_total_cm1" in dataset.data_vars
     assert "attenuation_total_m1" in dataset.data_vars
+    assert dataset.attrs["species_name"] == "CO2"
 
     output_path = tmp_path / "spectrum.nc"
     figure_path = tmp_path / "spectrum.png"

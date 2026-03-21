@@ -40,8 +40,7 @@ def build_parser() -> argparse.ArgumentParser:
     run = subparsers.add_parser("run", help="Run the Venus 1D reference-column workflow.")
     run.add_argument("--output", type=Path, default=default_output_path())
     run.add_argument("--hitran-dir", type=Path, default=default_hitran_dir())
-    run.add_argument("--hitran-email", default=None)
-    run.add_argument("--hitran-password-env", default=None)
+    run.add_argument("--species", default="CO2")
     run.add_argument("--refresh-hitran", action="store_true")
     run.add_argument("--nlevel", type=int, default=121)
     run.add_argument("--top-altitude-m", type=float, default=120_000.0)
@@ -59,8 +58,7 @@ def build_parser() -> argparse.ArgumentParser:
     spectrum.add_argument("--output", type=Path, default=project_root() / "output" / "co2_absorption_300K_1bar.nc")
     spectrum.add_argument("--figure", type=Path, default=project_root() / "output" / "co2_absorption_300K_1bar.png")
     spectrum.add_argument("--hitran-dir", type=Path, default=default_hitran_dir())
-    spectrum.add_argument("--hitran-email", default=None)
-    spectrum.add_argument("--hitran-password-env", default=None)
+    spectrum.add_argument("--species", default="CO2")
     spectrum.add_argument("--refresh-hitran", action="store_true")
     spectrum.add_argument("--temperature-k", type=float, default=300.0)
     spectrum.add_argument("--pressure-bar", type=float, default=1.0)
@@ -72,8 +70,7 @@ def build_parser() -> argparse.ArgumentParser:
     transmittance.add_argument("--output", type=Path, default=project_root() / "output" / "co2_transmittance_300K_1bar_1m.nc")
     transmittance.add_argument("--figure", type=Path, default=project_root() / "output" / "co2_transmittance_300K_1bar_1m.png")
     transmittance.add_argument("--hitran-dir", type=Path, default=default_hitran_dir())
-    transmittance.add_argument("--hitran-email", default=None)
-    transmittance.add_argument("--hitran-password-env", default=None)
+    transmittance.add_argument("--species", default="CO2")
     transmittance.add_argument("--refresh-hitran", action="store_true")
     transmittance.add_argument("--temperature-k", type=float, default=300.0)
     transmittance.add_argument("--pressure-bar", type=float, default=1.0)
@@ -95,8 +92,7 @@ def main() -> None:
         config = VenusRunConfig(
             output_path=args.output,
             hitran_cache_dir=args.hitran_dir,
-            hitran_email=args.hitran_email,
-            hitran_password_env=args.hitran_password_env,
+            species_name=args.species,
             refresh_hitran=args.refresh_hitran,
             sw_band=band,
             lw_band=band,
@@ -115,8 +111,7 @@ def main() -> None:
         config = VenusRunConfig(
             output_path=args.output,
             hitran_cache_dir=args.hitran_dir,
-            hitran_email=args.hitran_email,
-            hitran_password_env=args.hitran_password_env,
+            species_name=args.species,
             refresh_hitran=args.refresh_hitran,
             sw_band=band,
             lw_band=band,
@@ -134,8 +129,7 @@ def main() -> None:
     config = VenusRunConfig(
         output_path=args.output,
         hitran_cache_dir=args.hitran_dir,
-        hitran_email=args.hitran_email,
-        hitran_password_env=args.hitran_password_env,
+        species_name=args.species,
         refresh_hitran=args.refresh_hitran,
         nlevel=args.nlevel,
         top_altitude_m=args.top_altitude_m,

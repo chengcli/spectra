@@ -15,8 +15,9 @@ from .spectrum import AbsorptionSpectrum, compute_absorption_spectrum
 
 @dataclass(frozen=True)
 class TransmittanceSpectrum:
-    """Beer-Lambert transmittance for a homogeneous CO2 path."""
+    """Beer-Lambert transmittance for a homogeneous molecular path."""
 
+    species_name: str
     wavenumber_cm1: np.ndarray
     transmittance_line: np.ndarray
     transmittance_cia: np.ndarray
@@ -35,6 +36,7 @@ def compute_transmittance_spectrum(
     if path_length_m <= 0.0:
         raise ValueError("path_length_m must be positive")
     return TransmittanceSpectrum(
+        species_name=str(spectrum.species_name).upper(),
         wavenumber_cm1=np.asarray(spectrum.wavenumber_cm1, dtype=np.float64),
         transmittance_line=np.exp(-np.asarray(spectrum.attenuation_line_m1, dtype=np.float64) * path_length_m),
         transmittance_cia=np.exp(-np.asarray(spectrum.attenuation_cia_m1, dtype=np.float64) * path_length_m),
@@ -73,6 +75,7 @@ def transmittance_to_dataset(transmittance: TransmittanceSpectrum) -> xr.Dataset
             "transmittance_total": ("wavenumber_cm1", transmittance.transmittance_total),
         },
         attrs={
+            "species_name": transmittance.species_name,
             "path_length_m": transmittance.path_length_m,
             "temperature_k": transmittance.temperature_k,
             "pressure_pa": transmittance.pressure_pa,
@@ -100,7 +103,7 @@ def plot_transmittance_spectrum(transmittance: TransmittanceSpectrum, figure_pat
     ax.set_ylabel("Transmittance")
     ax.set_ylim(0.0, 1.01)
     ax.set_title(
-        f"CO2 transmittance at T={transmittance.temperature_k:.1f} K, "
+        f"{transmittance.species_name} transmittance at T={transmittance.temperature_k:.1f} K, "
         f"p={transmittance.pressure_pa / 1.0e5:.3f} bar, L={transmittance.path_length_m:.2f} m"
     )
     ax.grid(True, alpha=0.3)
