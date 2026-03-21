@@ -13,6 +13,7 @@ import xarray as xr
 from .config import SpectralBandConfig, VenusRunConfig
 from .hitran_cia import CiaDataset
 from .hitran_lines import HapiLineProvider
+from .progress import ProgressTracker
 from .venus_reference import AtmosphereProfile
 
 
@@ -83,6 +84,7 @@ def compute_line_opacity(
     profile: AtmosphereProfile,
     wavenumber_grid_cm1: np.ndarray,
     line_provider: LineProviderProtocol,
+    progress: ProgressTracker | None = None,
 ) -> np.ndarray:
     """Compute line-only opacity for one band."""
     nlayer = profile.nlayer
@@ -102,6 +104,13 @@ def compute_line_opacity(
                 temperature_k=float(profile.temperature_layer_k[layer]),
                 pressure_pa=float(profile.pressure_layer_pa[layer]),
             )
+            if progress is not None:
+                progress.update(
+                    stage=f"line-opacity:{band.name}",
+                    stage_progress=float(layer + 1) / float(nlayer),
+                    completed_layers=layer + 1,
+                    total_layers=nlayer,
+                )
         return kappa_line_cm1
 
     with ProcessPoolExecutor(
@@ -124,9 +133,18 @@ def compute_line_opacity(
             )
             for layer in range(nlayer)
         ]
+        completed = 0
         for future in futures:
             layer_index, coef = future.result()
             kappa_line_cm1[layer_index] = coef
+            completed += 1
+            if progress is not None:
+                progress.update(
+                    stage=f"line-opacity:{band.name}",
+                    stage_progress=float(completed) / float(nlayer),
+                    completed_layers=completed,
+                    total_layers=nlayer,
+                )
     return kappa_line_cm1
 
 
@@ -172,6 +190,7 @@ def get_or_compute_line_opacity(
     band: SpectralBandConfig,
     profile: AtmosphereProfile,
     line_provider: LineProviderProtocol,
+    progress: ProgressTracker | None = None,
 ) -> np.ndarray:
     """Reuse cached line opacity if available, otherwise compute and persist it."""
     cache_path = config.line_opacity_cache_path(
@@ -180,8 +199,24 @@ def get_or_compute_line_opacity(
         pressure_layer_pa=profile.pressure_layer_pa,
     )
     if cache_path.exists():
+        if progress is not None:
+            progress.update(
+                stage=f"line-opacity:{band.name}",
+                stage_progress=1.0,
+                cache_hit=True,
+                cache_path=str(cache_path),
+            )
         return load_line_opacity_cache(cache_path)
-    kappa_line_cm1 = compute_line_opacity(config, band, profile, band.grid(), line_provider)
+    if progress is not None:
+        progress.update(
+            stage=f"line-opacity:{band.name}",
+            stage_progress=0.0,
+            cache_hit=False,
+            cache_path=str(cache_path),
+            completed_layers=0,
+            total_layers=profile.nlayer,
+        )
+    kappa_line_cm1 = compute_line_opacity(config, band, profile, band.grid(), line_provider, progress=progress)
     write_line_opacity_cache(cache_path, band, profile, line_provider, kappa_line_cm1)
     return kappa_line_cm1
 

@@ -92,6 +92,11 @@ class VenusRunConfig:
         self.output_path.parent.mkdir(parents=True, exist_ok=True)
         self.hitran_cache_dir.mkdir(parents=True, exist_ok=True)
 
+    @property
+    def progress_path(self) -> Path:
+        """Return the default progress-file path for this run."""
+        return self.output_path.with_suffix(".progress.json")
+
     def line_opacity_cache_path(
         self,
         band: SpectralBandConfig,

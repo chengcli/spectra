@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 from .config import SpectralBandConfig, VenusRunConfig
 from .pipeline import run_reference_case
+from .progress import read_progress
 
 
 def project_root() -> Path:
@@ -43,12 +45,18 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--lw-min", type=float, default=20.0)
     run.add_argument("--lw-max", type=float, default=2500.0)
     run.add_argument("--resolution", type=float, default=1.0)
+
+    status = subparsers.add_parser("status", help="Read a run progress file.")
+    status.add_argument("--progress", type=Path, default=default_output_path().with_suffix(".progress.json"))
     return parser
 
 
 def main() -> None:
     """Run the CLI."""
     args = build_parser().parse_args()
+    if args.command == "status":
+        print(json.dumps(read_progress(args.progress), indent=2, sort_keys=True))
+        return
     config = VenusRunConfig(
         output_path=args.output,
         hitran_cache_dir=args.hitran_dir,
