@@ -190,10 +190,12 @@ Default outputs:
 Example:
 
 ```bash
-python scripts/plot_cia_binary.py --filename H2-H2_2011.cia --pair H2-H2 --temperature-k 300 --wn-min 20 --wn-max 10000 --resolution 1
-python scripts/plot_cia_attenuation.py --filename H2-H2_2011.cia --pair H2-H2 --temperature-k 300 --pressure-bar 1 --wn-min 20 --wn-max 10000 --resolution 1
-python scripts/plot_cia_transmission.py --filename H2-H2_2011.cia --pair H2-H2 --temperature-k 300 --pressure-bar 1 --path-length-km 1 --wn-min 20 --wn-max 10000 --resolution 1
+python scripts/plot_cia_binary.py --pair H2-H2 --temperature-k 300 --wn-min 20 --wn-max 10000 --resolution 1
+python scripts/plot_cia_attenuation.py --pair H2-H2 --temperature-k 300 --pressure-bar 1 --wn-min 20 --wn-max 10000 --resolution 1
+python scripts/plot_cia_transmission.py --pair H2-H2 --temperature-k 300 --pressure-bar 1 --path-length-km 1 --wn-min 20 --wn-max 10000 --resolution 1
 ```
+
+Known built-in HITRAN CIA pairs include `CO2-CH4`, `CO2-H2`, `H2-He`, and `N2-CH4` in addition to the self pairs. When a pair is known, `--filename` can be omitted and is resolved automatically.
 
 ### Molecular plotting scripts
 

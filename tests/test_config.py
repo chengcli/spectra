@@ -1,4 +1,4 @@
-from spectra.config import RunConfig, resolve_hitran_species
+from spectra.config import RunConfig, resolve_hitran_cia_pair, resolve_hitran_species
 
 
 def test_resolve_hitran_species_is_case_insensitive() -> None:
@@ -71,3 +71,15 @@ def test_n2_config_derives_default_cia_metadata(tmp_path) -> None:
     assert config.cia_pair == "N2-N2"
     assert config.cia_filename == "N2-N2_2021.cia"
     assert config.resolved_line_table_name().startswith("n2_lines_")
+
+
+def test_resolve_hitran_cia_pair_supports_new_binary_pairs() -> None:
+    assert resolve_hitran_cia_pair("CO2-CH4").filename == "CO2-CH4_2024.cia"
+    assert resolve_hitran_cia_pair("CO2-H2").filename == "CO2-H2_2024.cia"
+    assert resolve_hitran_cia_pair("H2-He").filename == "H2-He_2011.cia"
+    assert resolve_hitran_cia_pair("N2-CH4").filename == "N2-CH4_2024.cia"
+
+
+def test_resolve_hitran_cia_pair_accepts_reversed_order() -> None:
+    assert resolve_hitran_cia_pair("He-H2").pair == "H2-He"
+    assert resolve_hitran_cia_pair("CH4-CO2").pair == "CO2-CH4"
