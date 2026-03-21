@@ -10,9 +10,9 @@ import tempfile
 
 import numpy as np
 
-os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "venus_atm_1d_matplotlib"))
+os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "spectra_matplotlib"))
 
-from .config import VenusRunConfig
+from .config import RunConfig
 
 
 def _import_hapi():
@@ -93,7 +93,7 @@ class HapiLineProvider:
         return np.asarray(coef, dtype=np.float64)
 
 
-def _resolve_global_isotopologue_ids(hapi, config: VenusRunConfig) -> tuple[int, ...]:
+def _resolve_global_isotopologue_ids(hapi, config: RunConfig) -> tuple[int, ...]:
     """Translate molecule-local isotope numbers to HITRAN global isotope ids."""
     iso_index = hapi.ISO_INDEX["id"]
     global_ids: list[int] = []
@@ -121,7 +121,7 @@ def _cache_matches_requested_molecule(hapi, table_name: str, molecule_id: int) -
     return {int(value) for value in molec_ids} == {int(molecule_id)}
 
 
-def download_hitran_lines(config: VenusRunConfig) -> LineDatabase:
+def download_hitran_lines(config: RunConfig) -> LineDatabase:
     """Fetch the configured species line table for the spectral range used by the model."""
     config.ensure_directories()
     hapi = _import_hapi()
@@ -151,7 +151,7 @@ def download_hitran_lines(config: VenusRunConfig) -> LineDatabase:
     )
 
 
-def load_hitran_line_list(config: VenusRunConfig) -> HitranLineList:
+def load_hitran_line_list(config: RunConfig) -> HitranLineList:
     """Load discrete HITRAN line positions and tabulated intensities for the configured species."""
     line_db = download_hitran_lines(config)
     hapi = _import_hapi()

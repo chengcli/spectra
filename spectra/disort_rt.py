@@ -5,9 +5,9 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from .config import VenusRunConfig
+from .config import RunConfig
 from .opacity import SpectralOpacity
-from .venus_reference import AtmosphereProfile
+from .atmosphere import AtmosphereProfile
 
 
 def _build_prop_tensor(tau: np.ndarray, nmom: int) -> torch.Tensor:
@@ -19,7 +19,7 @@ def _build_prop_tensor(tau: np.ndarray, nmom: int) -> torch.Tensor:
     return prop
 
 
-def _new_disort(config: VenusRunConfig, wavenumber_cm1: np.ndarray, thermal: bool):
+def _new_disort(config: RunConfig, wavenumber_cm1: np.ndarray, thermal: bool):
     import pydisort
 
     nwave = int(wavenumber_cm1.size)
@@ -46,7 +46,7 @@ def _new_disort(config: VenusRunConfig, wavenumber_cm1: np.ndarray, thermal: boo
 
 
 def run_sw_fluxes(
-    config: VenusRunConfig,
+    config: RunConfig,
     profile: AtmosphereProfile,
     opacity: SpectralOpacity,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -72,7 +72,7 @@ def run_sw_fluxes(
 
 
 def run_lw_fluxes(
-    config: VenusRunConfig,
+    config: RunConfig,
     profile: AtmosphereProfile,
     opacity: SpectralOpacity,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

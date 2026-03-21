@@ -6,13 +6,13 @@ from pathlib import Path
 
 import xarray as xr
 
-from .config import VenusRunConfig
+from .config import RunConfig
 from .opacity import SpectralOpacity
-from .venus_reference import AtmosphereProfile
+from .atmosphere import AtmosphereProfile
 
 
 def build_dataset(
-    config: VenusRunConfig,
+    config: RunConfig,
     profile: AtmosphereProfile,
     sw_opacity: SpectralOpacity,
     lw_opacity: SpectralOpacity,
@@ -59,7 +59,7 @@ def build_dataset(
             "lw_resolution_cm-1": config.lw_band.resolution_cm1,
             "disort_streams": config.disort_streams,
             "cia_filename": cia_source_path.name,
-            "note": "Fixed-profile Venus diagnostic radiative transfer.",
+            "note": "Fixed-profile diagnostic radiative transfer.",
         },
     )
     return ds

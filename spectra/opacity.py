@@ -10,11 +10,11 @@ from pathlib import Path
 import numpy as np
 import xarray as xr
 
-from .config import SpectralBandConfig, VenusRunConfig
+from .config import RunConfig, SpectralBandConfig
 from .hitran_cia import CiaDataset
 from .hitran_lines import HapiLineProvider
 from .progress import ProgressTracker
-from .venus_reference import AtmosphereProfile
+from .atmosphere import AtmosphereProfile
 
 
 @dataclass(frozen=True)
@@ -79,7 +79,7 @@ def _compute_line_opacity_for_layer(
 
 
 def compute_line_opacity(
-    config: VenusRunConfig,
+    config: RunConfig,
     band: SpectralBandConfig,
     profile: AtmosphereProfile,
     wavenumber_grid_cm1: np.ndarray,
@@ -186,7 +186,7 @@ def load_line_opacity_cache(path: Path) -> np.ndarray:
 
 
 def get_or_compute_line_opacity(
-    config: VenusRunConfig,
+    config: RunConfig,
     band: SpectralBandConfig,
     profile: AtmosphereProfile,
     line_provider: LineProviderProtocol,

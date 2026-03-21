@@ -1,27 +1,27 @@
-"""End-to-end Venus reference-column workflow."""
+"""End-to-end reference-column workflow."""
 
 from __future__ import annotations
 
 import xarray as xr
 
-from .config import VenusRunConfig
+from .config import RunConfig
 from .disort_rt import run_lw_fluxes, run_sw_fluxes
 from .hitran_cia import download_cia_file, parse_cia_file
 from .hitran_lines import HapiLineProvider, download_hitran_lines
 from .netcdf_io import build_dataset, write_dataset
 from .opacity import compute_band_opacity, get_or_compute_line_opacity
 from .progress import ProgressTracker
-from .venus_reference import build_reference_profile
+from .atmosphere import build_reference_atmosphere
 
 
-def run_reference_case(config: VenusRunConfig) -> xr.Dataset:
+def run_reference_case(config: RunConfig) -> xr.Dataset:
     """Run the full reference-column spectroscopy and RT workflow."""
     config.ensure_directories()
     progress = ProgressTracker(config.progress_path)
     progress.start(config.output_path)
     try:
         progress.update(stage="reference-profile", stage_progress=0.0)
-        profile = build_reference_profile(config)
+        profile = build_reference_atmosphere(config)
         progress.update(stage="reference-profile", stage_progress=1.0)
 
         progress.update(stage="hitran-lines", stage_progress=0.0)

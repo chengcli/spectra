@@ -1,4 +1,4 @@
-"""Command-line interface for the Venus reference-column workflow."""
+"""Command-line interface for the reference-column workflow."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from .config import SpectralBandConfig, VenusRunConfig
+from .config import RunConfig, SpectralBandConfig
 from .pipeline import run_reference_case
 from .progress import read_progress
 from .spectrum import compute_absorption_spectrum, plot_absorption_spectrum, write_spectrum_dataset
@@ -24,7 +24,7 @@ def project_root() -> Path:
 
 def default_output_path() -> Path:
     """Return the default NetCDF output path inside the project root."""
-    return project_root() / "output" / "venus_reference.nc"
+    return project_root() / "output" / "reference_column.nc"
 
 
 def default_hitran_dir() -> Path:
@@ -37,7 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    run = subparsers.add_parser("run", help="Run the Venus 1D reference-column workflow.")
+    run = subparsers.add_parser("run", help="Run the 1D reference-column workflow.")
     run.add_argument("--output", type=Path, default=default_output_path())
     run.add_argument("--hitran-dir", type=Path, default=default_hitran_dir())
     run.add_argument("--species", default="CO2")
@@ -89,7 +89,7 @@ def main() -> None:
         return
     if args.command == "spectrum":
         band = SpectralBandConfig("single_state", args.wn_min, args.wn_max, args.resolution)
-        config = VenusRunConfig(
+        config = RunConfig(
             output_path=args.output,
             hitran_cache_dir=args.hitran_dir,
             species_name=args.species,
@@ -108,7 +108,7 @@ def main() -> None:
         return
     if args.command == "transmittance":
         band = SpectralBandConfig("single_state", args.wn_min, args.wn_max, args.resolution)
-        config = VenusRunConfig(
+        config = RunConfig(
             output_path=args.output,
             hitran_cache_dir=args.hitran_dir,
             species_name=args.species,
@@ -126,7 +126,7 @@ def main() -> None:
         write_transmittance_dataset(transmittance, args.output)
         plot_transmittance_spectrum(transmittance, args.figure)
         return
-    config = VenusRunConfig(
+    config = RunConfig(
         output_path=args.output,
         hitran_cache_dir=args.hitran_dir,
         species_name=args.species,

@@ -3,9 +3,9 @@ requires = ["setuptools", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "venus-atm-1d"
+name = "spectra"
 version = "0.1.0"
-description = "A 1D Venus reference-column workflow using HITRAN and pydisort."
+description = "A 1D spectroscopy and radiative-transfer workflow using HITRAN and pydisort."
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [
@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [project.scripts]
-venus-atm-1d = "venus_atm_1d.cli:main"
+spectra = "spectra.cli:main"
 
 [project.optional-dependencies]
 dev = [
@@ -28,10 +28,6 @@ dev = [
 ]
 
 [tool.setuptools]
-package-dir = {"" = "src"}
-
-[tool.setuptools.packages.find]
-where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

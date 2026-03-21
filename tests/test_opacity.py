@@ -1,9 +1,9 @@
 import numpy as np
 
-from venus_atm_1d.config import SpectralBandConfig, VenusRunConfig
-from venus_atm_1d.hitran_cia import CiaBlock, CiaDataset
-from venus_atm_1d.opacity import compute_band_opacity, get_or_compute_line_opacity
-from venus_atm_1d.venus_reference import build_reference_profile
+from spectra.config import SpectralBandConfig, RunConfig
+from spectra.hitran_cia import CiaBlock, CiaDataset
+from spectra.opacity import compute_band_opacity, get_or_compute_line_opacity
+from spectra.atmosphere import build_reference_atmosphere
 
 
 class FakeLineProvider:
@@ -21,13 +21,13 @@ class FakeLineProvider:
 
 
 def test_total_opacity_is_nonnegative_and_additive(tmp_path) -> None:
-    config = VenusRunConfig(
+    config = RunConfig(
         output_path=tmp_path / "out.nc",
         hitran_cache_dir=tmp_path / "cache",
         nlevel=4,
         top_altitude_m=3000.0,
     )
-    profile = build_reference_profile(config)
+    profile = build_reference_atmosphere(config)
     cia = CiaDataset(
         pair="CO2-CO2",
         source_path=tmp_path / "mock.cia",
@@ -53,14 +53,14 @@ def test_total_opacity_is_nonnegative_and_additive(tmp_path) -> None:
 
 
 def test_line_opacity_cache_is_reused(tmp_path) -> None:
-    config = VenusRunConfig(
+    config = RunConfig(
         output_path=tmp_path / "out.nc",
         hitran_cache_dir=tmp_path / "cache",
         nlevel=4,
         top_altitude_m=3000.0,
         lw_band=SpectralBandConfig("lw", 20.0, 22.0, 1.0),
     )
-    profile = build_reference_profile(config)
+    profile = build_reference_atmosphere(config)
     provider = FakeLineProvider()
 
     first = get_or_compute_line_opacity(config, config.lw_band, profile, provider)

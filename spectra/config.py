@@ -1,4 +1,4 @@
-"""Runtime configuration for the Venus 1D reference-column workflow."""
+"""Runtime configuration for a 1D radiative-transfer workflow."""
 
 from __future__ import annotations
 
@@ -81,8 +81,8 @@ def resolve_hitran_species(name: str) -> HitranSpecies:
 
 
 @dataclass(frozen=True)
-class VenusRunConfig:
-    """Top-level configuration for the end-to-end Venus column workflow."""
+class RunConfig:
+    """Top-level configuration for the end-to-end column workflow."""
 
     output_path: Path
     hitran_cache_dir: Path
@@ -192,3 +192,4 @@ class VenusRunConfig:
         digest.update(np.asarray(temperature_layer_k, dtype=np.float64).tobytes())
         digest.update(np.asarray(pressure_layer_pa, dtype=np.float64).tobytes())
         return self.absorption_cache_dir / f"line_opacity_{band.name}_{digest.hexdigest()[:16]}.nc"
+

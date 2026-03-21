@@ -1,6 +1,6 @@
 import numpy as np
-from venus_atm_1d.config import VenusRunConfig
-from venus_atm_1d.hitran_lines import download_hitran_lines
+from spectra.config import RunConfig
+from spectra.hitran_lines import download_hitran_lines
 
 
 class FakeHapi:
@@ -32,8 +32,8 @@ class FakeHapi:
 
 def test_download_hitran_lines_uses_union_bounds(monkeypatch, tmp_path) -> None:
     fake = FakeHapi()
-    monkeypatch.setattr("venus_atm_1d.hitran_lines._import_hapi", lambda: fake)
-    config = VenusRunConfig(output_path=tmp_path / "out.nc", hitran_cache_dir=tmp_path / "cache")
+    monkeypatch.setattr("spectra.hitran_lines._import_hapi", lambda: fake)
+    config = RunConfig(output_path=tmp_path / "out.nc", hitran_cache_dir=tmp_path / "cache")
 
     db = download_hitran_lines(config)
 
@@ -51,8 +51,8 @@ def test_download_hitran_lines_uses_union_bounds(monkeypatch, tmp_path) -> None:
 
 def test_download_hitran_lines_skips_fetch_when_cache_exists(monkeypatch, tmp_path) -> None:
     fake = FakeHapi()
-    monkeypatch.setattr("venus_atm_1d.hitran_lines._import_hapi", lambda: fake)
-    config = VenusRunConfig(output_path=tmp_path / "out.nc", hitran_cache_dir=tmp_path / "cache")
+    monkeypatch.setattr("spectra.hitran_lines._import_hapi", lambda: fake)
+    config = RunConfig(output_path=tmp_path / "out.nc", hitran_cache_dir=tmp_path / "cache")
     config.hitran_cache_dir.mkdir(parents=True, exist_ok=True)
     table_name = config.resolved_line_table_name()
     (config.hitran_cache_dir / f"{table_name}.data").write_text("x", encoding="utf-8")
@@ -67,8 +67,8 @@ def test_download_hitran_lines_skips_fetch_when_cache_exists(monkeypatch, tmp_pa
 
 def test_download_hitran_lines_refetches_contaminated_cache(monkeypatch, tmp_path) -> None:
     fake = FakeHapi()
-    monkeypatch.setattr("venus_atm_1d.hitran_lines._import_hapi", lambda: fake)
-    config = VenusRunConfig(output_path=tmp_path / "out.nc", hitran_cache_dir=tmp_path / "cache")
+    monkeypatch.setattr("spectra.hitran_lines._import_hapi", lambda: fake)
+    config = RunConfig(output_path=tmp_path / "out.nc", hitran_cache_dir=tmp_path / "cache")
     config.hitran_cache_dir.mkdir(parents=True, exist_ok=True)
     table_name = config.resolved_line_table_name()
     (config.hitran_cache_dir / f"{table_name}.data").write_text("x", encoding="utf-8")
@@ -88,7 +88,7 @@ def test_download_hitran_lines_refetches_contaminated_cache(monkeypatch, tmp_pat
     ]
 
 
-from venus_atm_1d.hitran_lines import HitranLineList, plot_hitran_line_positions
+from spectra.hitran_lines import HitranLineList, plot_hitran_line_positions
 
 
 def test_plot_hitran_line_positions_writes_png(tmp_path):

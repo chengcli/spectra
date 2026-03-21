@@ -3,10 +3,10 @@ from pathlib import Path
 import numpy as np
 import xarray as xr
 
-from venus_atm_1d.config import SpectralBandConfig, VenusRunConfig
-from venus_atm_1d.netcdf_io import build_dataset, write_dataset
-from venus_atm_1d.opacity import SpectralOpacity
-from venus_atm_1d.venus_reference import build_reference_profile
+from spectra.config import SpectralBandConfig, RunConfig
+from spectra.netcdf_io import build_dataset, write_dataset
+from spectra.opacity import SpectralOpacity
+from spectra.atmosphere import build_reference_atmosphere
 
 
 def _opacity(grid, nlayer):
@@ -16,7 +16,7 @@ def _opacity(grid, nlayer):
 
 
 def test_write_dataset_contains_expected_variables(tmp_path: Path) -> None:
-    config = VenusRunConfig(
+    config = RunConfig(
         output_path=tmp_path / "out.nc",
         hitran_cache_dir=tmp_path / "cache",
         nlevel=4,
@@ -24,7 +24,7 @@ def test_write_dataset_contains_expected_variables(tmp_path: Path) -> None:
         sw_band=SpectralBandConfig("sw", 2000.0, 2002.0, 1.0),
         lw_band=SpectralBandConfig("lw", 20.0, 22.0, 1.0),
     )
-    profile = build_reference_profile(config)
+    profile = build_reference_atmosphere(config)
     sw = _opacity(config.sw_band.grid(), profile.nlayer)
     lw = _opacity(config.lw_band.grid(), profile.nlayer)
 
