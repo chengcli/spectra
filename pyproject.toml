@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "venus-atm-1d"
+version = "0.1.0"
+description = "A 1D Venus reference-column workflow using HITRAN and pydisort."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+  { name = "fstlab" }
+]
+dependencies = [
+  "numpy",
+  "xarray",
+  "netCDF4",
+  "scipy",
+]
+
+[project.scripts]
+venus-atm-1d = "venus_atm_1d.cli:main"
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8",
+]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
