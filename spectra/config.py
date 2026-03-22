@@ -122,6 +122,16 @@ def resolve_hitran_cia_pair(pair: str) -> HitranCiaPair:
     raise ValueError(f"Unsupported CIA pair {pair!r}. Supported pairs: {supported}.")
 
 
+def supported_hitran_cia_pairs() -> tuple[HitranCiaPair, ...]:
+    """Return the built-in HITRAN CIA pair metadata."""
+    return tuple(_HITRAN_CIA_PAIRS_BY_NAME[key] for key in sorted(_HITRAN_CIA_PAIRS_BY_NAME))
+
+
+def supported_hitran_species_names() -> tuple[str, ...]:
+    """Return the built-in HITRAN line-species names."""
+    return tuple(sorted(_HITRAN_SPECIES_BY_NAME))
+
+
 def resolve_hitran_species(name: str) -> HitranSpecies:
     """Resolve a supported HITRAN species by name."""
     key = str(name).upper()

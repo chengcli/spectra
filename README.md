@@ -204,6 +204,7 @@ Known built-in HITRAN CIA pairs include `CO2-CH4`, `CO2-H2`, `H2-He`, and `N2-CH
 - [plot_molecule_transmission.py](/home/chengcli/scix/repos/spectra/scripts/plot_molecule_transmission.py): total molecular transmission over a fixed path length
 - [plot_molecule_overview.py](/home/chengcli/scix/repos/spectra/scripts/plot_molecule_overview.py): 5-row US-letter PDF overview of lines, cross section, self-CIA or continuum when available, attenuation, and transmittance
 - [gen_molecule_overview.py](/home/chengcli/scix/repos/spectra/scripts/gen_molecule_overview.py): multi-page PDF wrapper over one or more species and repeated wavenumber ranges
+- [gen_atm_overview.py](/home/chengcli/scix/repos/spectra/scripts/gen_atm_overview.py): 4-row atmospheric mixture overview PDF plus a JSON manifest of resolved opacity sources
 
 Example:
 
@@ -221,6 +222,12 @@ Batch overview example:
 
 ```bash
 python scripts/gen_molecule_overview.py --species H2,CO2,H2O,CH4,N2 --wn-range=25,2500 --wn-range=2501,20000 --temperature-k 300 --pressure-bar 1 --path-length-km 1 --figure output/molecule_overviews_300K_1bar_1km.pdf
+```
+
+Atmospheric overview example:
+
+```bash
+python scripts/gen_atm_overview.py --composition H2O:0.1,H2:0.9 --temperature-k 300 --pressure-bar 1 --path-length-km 1 --wn-range=25,2500 --wn-range=2501,20000 --resolution 1 --figure output/atm_overview_h2o_h2.pdf
 ```
 
 ## Caching behavior
